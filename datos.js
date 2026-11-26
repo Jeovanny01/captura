@@ -2323,6 +2323,12 @@ function cargarFormulario2(registro) {
         document.getElementById("items3").value = registro.ITEM;
         document.getElementById("cantidad3").value = registro.CANTIDAD;
         document.getElementById("sucursal3").value = registro.BODEGA;
+        // PSS: lote SAP solo informativo (el UPDATE no lo modifica)
+        if (empresa === "PSS") {
+            document.getElementById("lote3L").style.display = "";
+            document.getElementById("lote3").style.display = "";
+            document.getElementById("lote3").value = registro.LOTE || "";
+        }
     }
 }
 function cargarFormulario3(registro) {
