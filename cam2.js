@@ -39,9 +39,23 @@ startScanButton.addEventListener("click", () => {
             inputCodigo.value = decodedText;
             inputDescripcion.value = productoEncontrado.DESCRIPCION
             inputItem.value = productoEncontrado.ITEM
+            if (empresa === "PSS") cargarLotesSap(productoEncontrado.ARTICULO);
 
            // alert(`Producto encontrado: ${productoEncontrado.ARTICULO}, NOMBRE: ${productoEncontrado.DESCRIPCION}`);
             return; // Sale de la función para que no continúe
+        }
+
+        // PSS: si no está como ARTICULO, buscar el código escaneado en ITEM
+        if (empresa === "PSS") {
+            const productoItem = buscarItems(decodedText);
+            if (productoItem) {
+                detener();
+                inputCodigo.value = productoItem.ARTICULO;
+                inputDescripcion.value = productoItem.DESCRIPCION;
+                inputItem.value = productoItem.ITEM;
+                cargarLotesSap(productoItem.ARTICULO);
+                return;
+            }
         }
 
            // emitirPitido();

@@ -744,7 +744,9 @@ async function  saveInventario(event) {
     const item = document.getElementById("item2").value;
     const sucursal = document.getElementById("sucursal").value;
     const precio = document.getElementById("precioPublico").value || 0;
-    const lote = document.getElementById("lote").value;
+    const lote = empresa === "PSS"
+        ? document.getElementById("loteSap").value
+        : document.getElementById("lote").value;
     const month = document.getElementById("month").value||"";
     const year = document.getElementById("year").value||"";
     let vence="";
@@ -2403,6 +2405,40 @@ async function fetchDataPrecios(cliente) {
     }
 }
 
+
+// PSS: llena la lista de lotes SAP del artículo (mayor LibreUtilizacion primero)
+async function cargarLotesSap(articulo) {
+    const sel = document.getElementById("loteSap");
+    sel.innerHTML = '<option value=""></option>';
+    if (!articulo) return;
+    try {
+        const response = await fetch(url + "selectLotesSap", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ articulo })
+        });
+        if (!response.ok) throw new Error('Error al obtener los lotes.');
+        const lotes = await response.json();
+        if (!Array.isArray(lotes) || lotes.length === 0) {
+            mostrarToast("Artículo sin lotes en SAP", 'advertencia');
+            return;
+        }
+        lotes.forEach(l => {
+            const f = (l.FechaCaducidad || "").trim();
+            const vence = /^\d{8}$/.test(f) && f !== "00000000"
+                ? f.substring(6, 8) + "/" + f.substring(4, 6) + "/" + f.substring(0, 4)
+                : "";
+            const opt = document.createElement("option");
+            opt.value = l.Lote;
+            opt.textContent = `${l.Lote} | Prov: ${l.LoteProveedor || ""} | Vence: ${vence} | Libre: ${l.LibreUtilizacion}`;
+            sel.appendChild(opt);
+        });
+        sel.selectedIndex = 1; // por defecto el de mayor LibreUtilizacion
+    } catch (error) {
+        console.error('Error al cargar lotes SAP:', error);
+        mostrarToast("No se pudieron cargar los lotes SAP", 'advertencia');
+    }
+}
 
 async function fetchData2() {
     try {

@@ -281,7 +281,19 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById("loteL").style.display = "none";
         document.getElementById("precioPublicoL").style.display = "none";
         document.getElementById("precioPublico").style.display = "none";
-    } else if (empresa !== "PSS"){
+    } else if (empresa === "PSS") {
+        // Captura de inventario: sin Mes, Año ni Precio
+        ["month", "monthL", "year", "yearL", "precioPublico", "precioPublicoL"]
+            .forEach(id => document.getElementById(id).style.display = "none");
+        // Lote: lista desplegable con los lotes SAP del artículo
+        document.getElementById("lote").style.display = "none";
+        document.getElementById("loteSap").style.display = "";
+        document.getElementById("loteL").htmlFor = "loteSap";
+        // Al limpiar el formulario, quitar los lotes del artículo anterior
+        document.getElementById("formInventario").addEventListener("reset", () => {
+            document.getElementById("loteSap").innerHTML = '<option value=""></option>';
+        });
+    } else {
         document.getElementById("tipoPrecio4").style.display = "none";
         document.getElementById("tipoPrecio6").style.display = "none";
         document.getElementById("tipoPrecio7").style.display = "none";
@@ -690,6 +702,7 @@ function actualizarCampos(producto) {
     document.getElementById("codigo2").value = producto.ARTICULO;
     document.getElementById("descripcion2").value = producto.DESCRIPCION;
     document.getElementById("item2").value = producto.ITEM;
+    if (empresa === "PSS") cargarLotesSap(producto.ARTICULO);
 }
 
 
