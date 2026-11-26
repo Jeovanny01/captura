@@ -384,26 +384,42 @@
                     <select id="sucursal3" name="sucursal3" required>
                     </select>
 
-                    <label for="articulo3">ARTICULO:</label>
-                    <input type="text" id="articulo3" readonly>
-    
-                    <label for="items3">ITEMS:</label>
-                    <input type="text" id="items3">
-    
-                    <label for="sap3" id="sap3L" style="display:none;">Código SAP</label>
-                    <input type="text" id="sap3" readonly tabindex="-1" style="display:none;">
+                    <!-- fila3/celda3 no cambian nada salvo con la clase "compacto" (PSS) -->
+                    <div class="fila3">
+                        <div class="celda3">
+                            <label for="articulo3">ARTICULO:</label>
+                            <input type="text" id="articulo3" readonly>
+                        </div>
+                        <div class="celda3">
+                            <label for="items3">ITEMS:</label>
+                            <input type="text" id="items3">
+                        </div>
+                    </div>
+
+                    <div class="fila3">
+                        <div class="celda3">
+                            <label for="sap3" id="sap3L" style="display:none;">Código SAP</label>
+                            <input type="text" id="sap3" readonly tabindex="-1" style="display:none;">
+                        </div>
+                        <div class="celda3">
+                            <label for="unidad3" id="unidad3L" style="display:none;">Unidad de medida</label>
+                            <input type="text" id="unidad3" readonly tabindex="-1" style="display:none;">
+                        </div>
+                    </div>
 
                     <label for="descripcion3">DESCRIPCION:</label>
                     <input type="text" id="descripcion3"  >
 
-                    <label for="unidad3" id="unidad3L" style="display:none;">Unidad de medida</label>
-                    <input type="text" id="unidad3" readonly tabindex="-1" style="display:none;">
-
-                    <label for="lote3" id="lote3L" style="display:none;">Lote SAP</label>
-                    <input type="text" id="lote3" readonly tabindex="-1" style="display:none;">
-
-                    <label for="cantidad3">Cantidad</label>
-                    <input type="number" id="cantidad3" name="cantidad3"  step="1"  min="0" max="10000"  placeholder="">                   
+                    <div class="fila3">
+                        <div class="celda3">
+                            <label for="lote3" id="lote3L" style="display:none;">Lote SAP</label>
+                            <input type="text" id="lote3" readonly tabindex="-1" style="display:none;">
+                        </div>
+                        <div class="celda3">
+                            <label for="cantidad3">Cantidad</label>
+                            <input type="number" id="cantidad3" name="cantidad3"  step="1"  min="0" max="10000"  placeholder="">
+                        </div>
+                    </div>
                     
                     <button type="submit">Guardar</button>
                     <br>

@@ -2325,6 +2325,7 @@ function cargarFormulario2(registro) {
         document.getElementById("sucursal3").value = registro.BODEGA;
         // PSS: lote SAP solo informativo (el UPDATE no lo modifica)
         if (empresa === "PSS") {
+            document.getElementById("modal-form").classList.add("compacto");
             // ID oculto solo a la vista; sigue en el formulario para el UPDATE
             document.getElementById("id3").style.display = "none";
             document.querySelector('label[for="id3"]').style.display = "none";

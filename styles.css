@@ -983,3 +983,35 @@ select, input {
 .tab-badge.mostrar {
     display: inline-block;
 }
+
+/* Editar registro de inventario: envolturas transparentes por defecto */
+.fila3, .celda3 { display: contents; }
+
+/* PSS: vista compacta, campos de dos en dos para que quepa sin scroll */
+#modal-form.compacto .fila3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+#modal-form.compacto .celda3 {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+#modal-form.compacto label {
+    margin: 4px 0 0;
+    font-size: 13px;
+}
+#modal-form.compacto input,
+#modal-form.compacto select {
+    margin: 2px 0 4px;
+    padding: 6px 8px;
+    font-size: 15px;
+}
+#modal-form.compacto input[readonly] {
+    background-color: #f2f2f2;
+    color: #555;
+}
+#modal-form.compacto button[type="submit"] {
+    margin-top: 8px;
+}
