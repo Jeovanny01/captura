@@ -1022,3 +1022,22 @@ select, input {
         font-size: 16px !important;
     }
 }
+
+/* PSS: lista de productos de inventario con desplazamiento horizontal, sin ajustar el texto */
+#contenedorNombreInv {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+}
+#tablaNombreInv {
+    width: max-content;
+    min-width: 100%;
+    border-collapse: collapse;
+}
+#tablaNombreInv th,
+#tablaNombreInv td {
+    white-space: nowrap;
+    padding: 6px 10px;
+    border-bottom: 1px solid #ddd;
+    text-align: left;
+}

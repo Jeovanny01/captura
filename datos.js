@@ -377,7 +377,7 @@ function pintarListaInv(resultados) {
     const tabla = document.getElementById("tablaNombreInv");
     tabla.innerHTML = "";
     const encabezado = tabla.insertRow();
-    ["Artículo", "Descripción", "Unidad"].forEach(t => {
+    ["Artículo", "Descripción", "Unidad", "Clasificación"].forEach(t => {
         const th = document.createElement("th");
         th.textContent = t;
         encabezado.appendChild(th);
@@ -385,7 +385,7 @@ function pintarListaInv(resultados) {
 
     if (resultados.length === 0) {
         const celda = tabla.insertRow().insertCell();
-        celda.colSpan = 3;
+        celda.colSpan = 4;
         celda.textContent = "Sin coincidencias";
         return;
     }
@@ -393,7 +393,7 @@ function pintarListaInv(resultados) {
     resultados.forEach(p => {
         const fila = tabla.insertRow();
         fila.style.cursor = "pointer";
-        [p.ARTICULO, p.DESCRIPCION, p.UNIDAD].forEach(v => {
+        [p.ARTICULO, p.DESCRIPCION, p.UNIDAD, p.CLASIFICACION].forEach(v => {
             fila.insertCell().textContent = v ?? "";
         });
         fila.addEventListener("click", () => {
