@@ -316,16 +316,40 @@ function buscarProducto(codigo) {
     return productos.find(producto => producto.ARTICULO?.trim().toUpperCase() === cod);
 }
 
-function buscarCodigoSap(codigo) {
-    if (!codigo) return null;
-    const cod = codigo.trim().toUpperCase();
-    return productos.find(producto => String(producto.CODIGO_SAP ?? "").trim().toUpperCase() === cod);
+// PSS: todos los productos cuyo ARTICULO, ITEM (barra) o CODIGO_SAP sea exactamente el código
+function buscarCoincidenciasPSS(codigo) {
+    const cod = (codigo || "").trim().toUpperCase();
+    if (!cod) return [];
+    const igual = v => String(v ?? "").trim().toUpperCase() === cod;
+    return productos.filter(p => igual(p.ARTICULO) || igual(p.ITEM) || igual(p.CODIGO_SAP));
+}
+
+// PSS: con 1 coincidencia llena el formulario; con varias muestra la lista para elegir.
+// Devuelve la cantidad de coincidencias.
+function resolverCodigoPSS(codigo) {
+    const coincidencias = buscarCoincidenciasPSS(codigo);
+    if (coincidencias.length === 1) {
+        actualizarCampos(coincidencias[0]);
+    } else if (coincidencias.length > 1) {
+        mostrarListaInv(coincidencias, `Varios productos con el código ${codigo.trim()}`);
+    }
+    return coincidencias.length;
+}
+
+// Muestra una lista fija de productos para seleccionar (sin el filtro por nombre)
+function mostrarListaInv(resultados, titulo) {
+    document.getElementById("formularioNombreInv").style.display = "flex";
+    document.getElementById("tituloNombreInv").textContent = titulo;
+    document.getElementById("filtroNombreInv").style.display = "none";
+    pintarListaInv(resultados);
 }
 
 // PSS: abre el listado de productos por nombre en Captura de inventario
 function abrirBuscarNombreInv(texto) {
     document.getElementById("formularioNombreInv").style.display = "flex";
+    document.getElementById("tituloNombreInv").textContent = "Buscar producto por nombre";
     const input = document.getElementById("filtroNombreInv");
+    input.style.display = "";
     input.value = (texto || "").trim();
     filtrarNombreInv();
     input.focus();
@@ -333,11 +357,12 @@ function abrirBuscarNombreInv(texto) {
 
 // Coincide si todas las palabras escritas aparecen en el nombre (o en artículo/ítem/código SAP)
 function filtrarNombreInv() {
-    const tabla = document.getElementById("tablaNombreInv");
     const palabras = document.getElementById("filtroNombreInv").value
         .trim().toUpperCase().split(/\s+/).filter(Boolean);
-    tabla.innerHTML = "";
-    if (palabras.length === 0) return;
+    if (palabras.length === 0) {
+        document.getElementById("tablaNombreInv").innerHTML = "";
+        return;
+    }
 
     const resultados = productos.filter(p => {
         const texto = [p.DESCRIPCION, p.ARTICULO, p.ITEM, p.CODIGO_SAP]
@@ -345,6 +370,12 @@ function filtrarNombreInv() {
         return palabras.every(w => texto.includes(w));
     }).slice(0, 100);
 
+    pintarListaInv(resultados);
+}
+
+function pintarListaInv(resultados) {
+    const tabla = document.getElementById("tablaNombreInv");
+    tabla.innerHTML = "";
     const encabezado = tabla.insertRow();
     ["Artículo", "Descripción", "Unidad"].forEach(t => {
         const th = document.createElement("th");

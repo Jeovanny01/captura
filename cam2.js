@@ -29,36 +29,27 @@ startScanButton.addEventListener("click", () => {
 
     function onScanSuccess(decodedText, decodedResult) {
         decodedText = inputCodigo.value+decodedText
-        // Muestra el resultado
-        // Busca el producto en el arreglo
-        const productoEncontrado = buscarProducto(decodedText);
-
-        if (productoEncontrado) {
-            // Si el producto existe, detén el escáner y muestra un mensaje
-            detener(); // Detiene el escáner
-            inputCodigo.value = decodedText;
-            inputDescripcion.value = productoEncontrado.DESCRIPCION
-            inputItem.value = productoEncontrado.ITEM
-            if (empresa === "PSS") {
-                document.getElementById("unidadMedida2").value = productoEncontrado.UNIDAD || "";
-                cargarLotesSap(productoEncontrado.ARTICULO);
-            }
-
-           // alert(`Producto encontrado: ${productoEncontrado.ARTICULO}, NOMBRE: ${productoEncontrado.DESCRIPCION}`);
-            return; // Sale de la función para que no continúe
-        }
-
-        // PSS: si no está como ARTICULO, buscar el código escaneado en ITEM
+        // PSS: busca en ARTICULO, ITEM (barra) y CODIGO_SAP; con varios muestra la lista para elegir
         if (empresa === "PSS") {
-            const productoItem = buscarItems(decodedText) || buscarCodigoSap(decodedText);
-            if (productoItem) {
+            if (buscarCoincidenciasPSS(decodedText).length > 0) {
                 detener();
-                inputCodigo.value = productoItem.ARTICULO;
-                inputDescripcion.value = productoItem.DESCRIPCION;
-                inputItem.value = productoItem.ITEM;
-                document.getElementById("unidadMedida2").value = productoItem.UNIDAD || "";
-                cargarLotesSap(productoItem.ARTICULO);
+                resolverCodigoPSS(decodedText);
                 return;
+            }
+        } else {
+            // Muestra el resultado
+            // Busca el producto en el arreglo
+            const productoEncontrado = buscarProducto(decodedText);
+
+            if (productoEncontrado) {
+                // Si el producto existe, detén el escáner y muestra un mensaje
+                detener(); // Detiene el escáner
+                inputCodigo.value = decodedText;
+                inputDescripcion.value = productoEncontrado.DESCRIPCION
+                inputItem.value = productoEncontrado.ITEM
+
+               // alert(`Producto encontrado: ${productoEncontrado.ARTICULO}, NOMBRE: ${productoEncontrado.DESCRIPCION}`);
+                return; // Sale de la función para que no continúe
             }
         }
 

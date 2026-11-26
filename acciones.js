@@ -679,20 +679,15 @@ buscar.addEventListener('click', function () {
     const inputCodigo = document.getElementById("codigo2");
     //const inputDescripcion = document.getElementById("descripcion2");
     const inputItem = document.getElementById("item2");
+    // PSS: busca el código en ARTICULO, ITEM (barra) y CODIGO_SAP; si hay varios, lista para elegir
+    if (empresa === "PSS" && resolverCodigoPSS(inputCodigo.value) > 0) return;
+
     // Intentar buscar con el valor de `txtcodigo2`
     const productoCodigo = buscarProducto(inputCodigo.value);
     if (productoCodigo) {
         // Si encuentra el producto por código
         actualizarCampos(productoCodigo);
         return; // Salir de la función
-    }
-    // PSS: el código de barras también se busca en ITEM y en CODIGO_SAP
-    if (empresa === "PSS") {
-        const productoCodItem = buscarItems(inputCodigo.value) || buscarCodigoSap(inputCodigo.value);
-        if (productoCodItem) {
-            actualizarCampos(productoCodItem);
-            return;
-        }
     }
     // Si no lo encuentra por código, intenta con el valor de `txtitem2`
     const productoItem = buscarItems(inputItem.value);
