@@ -1014,7 +1014,7 @@ function generarTabla(datos) { // Usaremos 'empresaActual' consistentemente para
 
             // Lógica existente para formato de fecha
             if (typeof valor === 'string' && valor.includes('/Date(') && valor.includes(')/')) {
-                const timestamp = valor.match(/\/Date\((\d+)\)\//)[1];
+                const timestamp = valor.match(/\/Date\((-?\d+)\)\//)[1];
                 const fecha = new Date(parseInt(timestamp));
                 
                 const dia = fecha.getDate().toString().padStart(2, '0');
@@ -1104,7 +1104,7 @@ function generarTabla2(datos) {
             const td = document.createElement('td');
             // Si la columna es una fecha en formato /Date(...)/, la convertimos
             if (typeof valor === 'string' && valor.includes('/Date(') && valor.includes(')/')) {
-                const timestamp = valor.match(/\/Date\((\d+)\)\//)[1];
+                const timestamp = valor.match(/\/Date\((-?\d+)\)\//)[1];
                 const fecha = new Date(parseInt(timestamp)); // Convierte el timestamp a una fecha
                 
                 // Formatea la fecha y hora en el formato dd/MM/yyyy hh:mm AM/PM
@@ -1115,7 +1115,8 @@ function generarTabla2(datos) {
                 const minutos = fecha.getMinutes().toString().padStart(2, '0');
                 const ampm = horas >= 12 ? 'PM' : 'AM';
                 horas = horas % 12 || 12; // Convierte a formato de 12 horas
-                td.textContent = `${dia}/${mes}/${anio} ${horas}:${minutos} ${ampm}`;
+                // 1900-01-01 es la fecha "vacía" de SQL: mostrar en blanco
+                td.textContent = anio <= 1900 ? "" : `${dia}/${mes}/${anio} ${horas}:${minutos} ${ampm}`;
             } else if (columna === 'ID') {
                 // Convierte el ID en un enlace
                 const enlace = document.createElement('a');
@@ -1173,7 +1174,7 @@ function generarTablaExist(datos) {
             const td = document.createElement('td');
             // Si la columna es una fecha en formato /Date(...)/, la convertimos
             if (typeof valor === 'string' && valor.includes('/Date(') && valor.includes(')/')) {
-                const timestamp = valor.match(/\/Date\((\d+)\)\//)[1];
+                const timestamp = valor.match(/\/Date\((-?\d+)\)\//)[1];
                 const fecha = new Date(parseInt(timestamp)); // Convierte el timestamp a una fecha
                 
                 // Formatea la fecha y hora en el formato dd/MM/yyyy hh:mm AM/PM
@@ -1184,7 +1185,8 @@ function generarTablaExist(datos) {
                 const minutos = fecha.getMinutes().toString().padStart(2, '0');
                 const ampm = horas >= 12 ? 'PM' : 'AM';
                 horas = horas % 12 || 12; // Convierte a formato de 12 horas
-                td.textContent = `${dia}/${mes}/${anio} ${horas}:${minutos} ${ampm}`;
+                // 1900-01-01 es la fecha "vacía" de SQL: mostrar en blanco
+                td.textContent = anio <= 1900 ? "" : `${dia}/${mes}/${anio} ${horas}:${minutos} ${ampm}`;
             } else if (columna === 'ID') {
                 // Convierte el ID en un enlace
                 const enlace = document.createElement('a');
@@ -1244,7 +1246,7 @@ function generarTablaDatos(datos,contenedor,tabla) {
             const td = document.createElement('td');
             // Si la columna es una fecha en formato /Date(...)/, la convertimos
             if (typeof valor === 'string' && valor.includes('/Date(') && valor.includes(')/')) {
-                const timestamp = valor.match(/\/Date\((\d+)\)\//)[1];
+                const timestamp = valor.match(/\/Date\((-?\d+)\)\//)[1];
                 const fecha = new Date(parseInt(timestamp)); // Convierte el timestamp a una fecha
                 
                 // Formatea la fecha y hora en el formato dd/MM/yyyy hh:mm AM/PM
@@ -1355,7 +1357,7 @@ function generarTabla4(datos) {
             const td = document.createElement('td');
             // Si la columna es una fecha en formato /Date(...)/, la convertimos
             if (typeof valor === 'string' && valor.includes('/Date(') && valor.includes(')/')) {
-                const timestamp = valor.match(/\/Date\((\d+)\)\//)[1];
+                const timestamp = valor.match(/\/Date\((-?\d+)\)\//)[1];
                 const fecha = new Date(parseInt(timestamp)); // Convierte el timestamp a una fecha
                 
                 // Formatea la fecha y hora en el formato dd/MM/yyyy hh:mm AM/PM
@@ -1471,7 +1473,7 @@ function generarTabla5(datos) {
 
             // Si la columna es una fecha en formato /Date(...)/, la convertimos
             if (typeof valor === 'string' && valor.includes('/Date(') && valor.includes(')/')) {
-                const timestamp = valor.match(/\/Date\((\d+)\)\//)[1];
+                const timestamp = valor.match(/\/Date\((-?\d+)\)\//)[1];
                 const fecha = new Date(parseInt(timestamp)); // Convierte el timestamp a una fecha
                 
                 // Formatea la fecha y hora en el formato dd/MM/yyyy hh:mm AM/PM
@@ -1558,7 +1560,7 @@ function generarTabla6(datos) {
             const td = document.createElement('td');
             // Si la columna es una fecha en formato /Date(...)/, la convertimos
             if (typeof valor === 'string' && valor.includes('/Date(') && valor.includes(')/')) {
-                const timestamp = valor.match(/\/Date\((\d+)\)\//)[1];
+                const timestamp = valor.match(/\/Date\((-?\d+)\)\//)[1];
                 const fecha = new Date(parseInt(timestamp)); // Convierte el timestamp a una fecha
                 
                 // Formatea la fecha y hora en el formato dd/MM/yyyy hh:mm AM/PM
@@ -1661,7 +1663,7 @@ function generarTabla7(datos) {
             const td = document.createElement('td');
             // Si la columna es una fecha en formato /Date(...)/, la convertimos
             if (typeof valor === 'string' && valor.includes('/Date(') && valor.includes(')/')) {
-                const timestamp = valor.match(/\/Date\((\d+)\)\//)[1];
+                const timestamp = valor.match(/\/Date\((-?\d+)\)\//)[1];
                 const fecha = new Date(parseInt(timestamp)); // Convierte el timestamp a una fecha
                 
                 // Formatea la fecha y hora en el formato dd/MM/yyyy hh:mm AM/PM
