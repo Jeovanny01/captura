@@ -1006,7 +1006,7 @@ select, input {
 #modal-form.compacto select {
     margin: 2px 0 4px;
     padding: 6px 8px;
-    font-size: 15px;
+    font-size: 16px; /* menos de 16px hace que el iPhone haga zoom al tocar */
 }
 #modal-form.compacto input[readonly] {
     background-color: #f2f2f2;
@@ -1014,4 +1014,11 @@ select, input {
 }
 #modal-form.compacto button[type="submit"] {
     margin-top: 8px;
+}
+
+/* iPhone/iPad: Safari hace zoom al tocar un campo con letra menor a 16px; esto lo evita en toda la app */
+@supports (-webkit-touch-callout: none) {
+    input, select, textarea {
+        font-size: 16px !important;
+    }
 }
