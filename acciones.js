@@ -166,7 +166,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (empresa==="FUNNY") showSection('ventas');
     if (empresa==="DISPROSAL") showSection('ventas');
     if (empresa==="DISPROAGRO") showSection('ventas');
-     if (empresa==="PSS") showSection('ventas');
+    if (empresa==="PSS") showSection('inventario');
     if (empresa==="AMIGO") showSection('register');
     if (empresa==="MMAG") showSection('ventas');
     if (empresa==="FUNNY") document.getElementById("precio4").readOnly = true;
@@ -664,6 +664,14 @@ buscar.addEventListener('click', function () {
         // Si encuentra el producto por código
         actualizarCampos(productoCodigo);
         return; // Salir de la función
+    }
+    // PSS: el código de barras también se busca en ITEM
+    if (empresa === "PSS") {
+        const productoCodItem = buscarItems(inputCodigo.value);
+        if (productoCodItem) {
+            actualizarCampos(productoCodItem);
+            return;
+        }
     }
     // Si no lo encuentra por código, intenta con el valor de `txtitem2`
     const productoItem = buscarItems(inputItem.value);
