@@ -2333,6 +2333,10 @@ function cargarFormulario2(registro) {
             document.getElementById("unidad3L").style.display = "";
             document.getElementById("unidad3").style.display = "";
             document.getElementById("unidad3").value = prod ? (prod.UNIDAD || "") : "";
+            // Código SAP solo informativo, antes de la descripción
+            document.getElementById("sap3L").style.display = "";
+            document.getElementById("sap3").style.display = "";
+            document.getElementById("sap3").value = prod ? (prod.CODIGO_SAP ?? "") : "";
             document.getElementById("lote3L").style.display = "";
             document.getElementById("lote3").style.display = "";
             document.getElementById("lote3").value = registro.LOTE || "";
