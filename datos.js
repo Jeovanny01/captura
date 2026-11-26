@@ -316,6 +316,62 @@ function buscarProducto(codigo) {
     return productos.find(producto => producto.ARTICULO?.trim().toUpperCase() === cod);
 }
 
+function buscarCodigoSap(codigo) {
+    if (!codigo) return null;
+    const cod = codigo.trim().toUpperCase();
+    return productos.find(producto => String(producto.CODIGO_SAP ?? "").trim().toUpperCase() === cod);
+}
+
+// PSS: abre el listado de productos por nombre en Captura de inventario
+function abrirBuscarNombreInv(texto) {
+    document.getElementById("formularioNombreInv").style.display = "flex";
+    const input = document.getElementById("filtroNombreInv");
+    input.value = (texto || "").trim();
+    filtrarNombreInv();
+    input.focus();
+}
+
+// Coincide si todas las palabras escritas aparecen en el nombre (o en artículo/ítem/código SAP)
+function filtrarNombreInv() {
+    const tabla = document.getElementById("tablaNombreInv");
+    const palabras = document.getElementById("filtroNombreInv").value
+        .trim().toUpperCase().split(/\s+/).filter(Boolean);
+    tabla.innerHTML = "";
+    if (palabras.length === 0) return;
+
+    const resultados = productos.filter(p => {
+        const texto = [p.DESCRIPCION, p.ARTICULO, p.ITEM, p.CODIGO_SAP]
+            .map(v => String(v ?? "")).join(" ").toUpperCase();
+        return palabras.every(w => texto.includes(w));
+    }).slice(0, 100);
+
+    const encabezado = tabla.insertRow();
+    ["Artículo", "Descripción", "Unidad"].forEach(t => {
+        const th = document.createElement("th");
+        th.textContent = t;
+        encabezado.appendChild(th);
+    });
+
+    if (resultados.length === 0) {
+        const celda = tabla.insertRow().insertCell();
+        celda.colSpan = 3;
+        celda.textContent = "Sin coincidencias";
+        return;
+    }
+
+    resultados.forEach(p => {
+        const fila = tabla.insertRow();
+        fila.style.cursor = "pointer";
+        [p.ARTICULO, p.DESCRIPCION, p.UNIDAD].forEach(v => {
+            fila.insertCell().textContent = v ?? "";
+        });
+        fila.addEventListener("click", () => {
+            actualizarCampos(p);
+            closeModal();
+        });
+    });
+}
+
 function buscarProductoPreacio(codigo) {
     if (!codigo) return null;
     const cod = codigo.trim().toUpperCase();
@@ -740,12 +796,12 @@ async function  saveInventario(event) {
     const articulo = document.getElementById("codigo2").value;
     const cantidad = document.getElementById("cantidad2").value;
     const ubicacion = document.getElementById("ubicacion").value;
-    const factor = document.getElementById("unidadCon").value;
+    const factor = empresa === "PSS" ? "1" : document.getElementById("unidadCon").value;
     const item = document.getElementById("item2").value;
     const sucursal = document.getElementById("sucursal").value;
     const precio = document.getElementById("precioPublico").value || 0;
     const lote = empresa === "PSS"
-        ? document.getElementById("loteSap").value
+        ? (document.getElementById("loteSap").value || "ND")
         : document.getElementById("lote").value;
     const month = document.getElementById("month").value||"";
     const year = document.getElementById("year").value||"";
@@ -2232,6 +2288,7 @@ function closeModal() {
     modal5.style.display = "none";
     const modal6= document.getElementById("formularioClientes");
     modal6.style.display = "none";
+    document.getElementById("formularioNombreInv").style.display = "none";
 }
 
 function cargarFormulario(registro) {
@@ -2409,7 +2466,7 @@ async function fetchDataPrecios(cliente) {
 // PSS: llena la lista de lotes SAP del artículo (mayor LibreUtilizacion primero)
 async function cargarLotesSap(articulo) {
     const sel = document.getElementById("loteSap");
-    sel.innerHTML = '<option value=""></option>';
+    sel.innerHTML = '<option value="ND">Sin lote (ND)</option>';
     if (!articulo) return;
     try {
         const response = await fetch(url + "selectLotesSap", {

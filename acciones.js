@@ -289,9 +289,18 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById("lote").style.display = "none";
         document.getElementById("loteSap").style.display = "";
         document.getElementById("loteL").htmlFor = "loteSap";
+        document.getElementById("btnbuscarNombre").style.display = "";
+        // Unidad de medida (solo lectura, viene del producto)
+        document.getElementById("unidadMedida2L").style.display = "";
+        document.getElementById("unidadMedida2").style.display = "";
+        // Unidades por caja: oculto, siempre 1
+        const unidadCon = document.getElementById("unidadCon");
+        unidadCon.required = false;
+        unidadCon.value = "1";
+        unidadCon.closest(".container").style.display = "none";
         // Al limpiar el formulario, quitar los lotes del artículo anterior
         document.getElementById("formInventario").addEventListener("reset", () => {
-            document.getElementById("loteSap").innerHTML = '<option value=""></option>';
+            document.getElementById("loteSap").innerHTML = '<option value="ND">Sin lote (ND)</option>';
         });
     } else {
         document.getElementById("tipoPrecio4").style.display = "none";
@@ -677,9 +686,9 @@ buscar.addEventListener('click', function () {
         actualizarCampos(productoCodigo);
         return; // Salir de la función
     }
-    // PSS: el código de barras también se busca en ITEM
+    // PSS: el código de barras también se busca en ITEM y en CODIGO_SAP
     if (empresa === "PSS") {
-        const productoCodItem = buscarItems(inputCodigo.value);
+        const productoCodItem = buscarItems(inputCodigo.value) || buscarCodigoSap(inputCodigo.value);
         if (productoCodItem) {
             actualizarCampos(productoCodItem);
             return;
@@ -693,16 +702,31 @@ buscar.addEventListener('click', function () {
         return; // Salir de la función
     }
 
+    // PSS: si escribió algo y no lo encontró, mostrar coincidencias por nombre
+    if (empresa === "PSS" && inputCodigo.value.trim() !== "") {
+        abrirBuscarNombreInv(inputCodigo.value);
+        return;
+    }
+
     // Si no encuentra nada
     mostrarToast('Producto no encontrado', 'advertencia');
 });
+
+// PSS: botón para buscar directamente por nombre
+document.getElementById('btnbuscarNombre').addEventListener('click', function () {
+    abrirBuscarNombreInv(document.getElementById("codigo2").value);
+});
+document.getElementById('filtroNombreInv').addEventListener('input', filtrarNombreInv);
 
 // Función para actualizar los campos del formulario
 function actualizarCampos(producto) {
     document.getElementById("codigo2").value = producto.ARTICULO;
     document.getElementById("descripcion2").value = producto.DESCRIPCION;
     document.getElementById("item2").value = producto.ITEM;
-    if (empresa === "PSS") cargarLotesSap(producto.ARTICULO);
+    if (empresa === "PSS") {
+        document.getElementById("unidadMedida2").value = producto.UNIDAD || "";
+        cargarLotesSap(producto.ARTICULO);
+    }
 }
 
 

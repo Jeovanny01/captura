@@ -424,6 +424,18 @@
                     </div>
                 </div>
 
+                <!-- PSS: búsqueda de producto por nombre en Captura de inventario -->
+                <div id="formularioNombreInv" class="modal">
+                    <div class="modal-content2">
+                        <span class="close" onclick="closeModal()">&times;</span>
+                        <h2>Buscar producto por nombre</h2>
+                        <input type="text" id="filtroNombreInv" placeholder="Escribe el nombre del producto...">
+                        <div id="contenedorNombreInv" class="tabla-contenedor5">
+                            <table id="tablaNombreInv"></table>
+                        </div>
+                    </div>
+                </div>
+
                   <!-- Sección de bienvenida -->
                   <div id="formularioExist" class="modal">
                     <div class="modal-content2">
@@ -579,6 +591,7 @@
                     <button id="start-scan2" type="button" class="btn-scan-iniciar">📷 Escaneo</button>
                     <button id="stop-scan2" type="button" class="btn-scan-detener" disabled>⏹ Detener</button>
                     <button id="btnbuscar" type="button">🔍Buscar</button>
+                    <button id="btnbuscarNombre" type="button" style="display:none;">🔎 Por nombre</button>
                           
                     <label for="item2">ITEM No.</label>
                     <input type="text" id="item2" name="item2"  inputmode="text" >
@@ -586,6 +599,9 @@
                             
                     <label for="descripcion2">Descripcion</label>
                     <input type="text" id="descripcion2" name="descripcion2" >
+
+                    <label for="unidadMedida2" id="unidadMedida2L" style="display:none;">Unidad de medida</label>
+                    <input type="text" id="unidadMedida2" name="unidadMedida2" readonly style="display:none;">
            
                     <div class="container">
                         <div class="input-group">
@@ -604,7 +620,7 @@
                               <label for="lote" id="loteL">Lote</label>
                     <input type="lote" id="lote" name="lote"  inputmode="text" >
                     <select id="loteSap" name="loteSap" style="display:none;">
-                        <option value=""></option>
+                        <option value="ND">Sin lote (ND)</option>
                     </select>
                 </div>
             </div>  
