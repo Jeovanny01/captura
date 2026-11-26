@@ -2328,6 +2328,11 @@ function cargarFormulario2(registro) {
             // ID oculto solo a la vista; sigue en el formulario para el UPDATE
             document.getElementById("id3").style.display = "none";
             document.querySelector('label[for="id3"]').style.display = "none";
+            // Unidad de medida solo informativa, tomada del producto
+            const prod = buscarProducto(registro.ARTICULO);
+            document.getElementById("unidad3L").style.display = "";
+            document.getElementById("unidad3").style.display = "";
+            document.getElementById("unidad3").value = prod ? (prod.UNIDAD || "") : "";
             document.getElementById("lote3L").style.display = "";
             document.getElementById("lote3").style.display = "";
             document.getElementById("lote3").value = registro.LOTE || "";
