@@ -821,7 +821,17 @@ async function  saveArticulo(event) {
 };
  
 
+// Evita registros duplicados: bloquea Guardar hasta que el servidor responda
+let guardandoInventario = false;
+function bloquearGuardarInventario(bloquear) {
+    guardandoInventario = bloquear;
+    const boton = document.querySelector('#formInventario input[type="submit"]');
+    boton.disabled = bloquear;
+    boton.value = bloquear ? "Guardando..." : "Guardar";
+}
+
 async function  saveInventario(event) {
+    if (guardandoInventario) return; // ya hay un guardado en curso: ignorar toques repetidos
     const session = JSON.parse(localStorage.getItem("session") || "{}");
     //event.preventDefault(); // Evitar recarga de la página
     const articulo = document.getElementById("codigo2").value;
@@ -850,6 +860,7 @@ if (!descripcion || descripcion.trim() === "") {
     return; // Salir de la función o evitar continuar
   }
    
+        bloquearGuardarInventario(true);
         // Envía los datos al backend mediante fetch
         fetch(url+"inventario", {
             method: "POST",
@@ -914,8 +925,9 @@ if (!descripcion || descripcion.trim() === "") {
         })
         .catch(error => {
             console.error('Error al procesar la solicitud:', error);
-            alert('Hubo un error al procesar la solicitud');
-        });
+            alert('No se recibió respuesta del servidor. Antes de guardar de nuevo, revise en Registros Inv. si ya quedó guardado.');
+        })
+        .finally(() => bloquearGuardarInventario(false));
 };
 
 async function  deleteArticulo(event) {
