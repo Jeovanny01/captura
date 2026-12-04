@@ -1041,3 +1041,27 @@ select, input {
     border-bottom: 1px solid #ddd;
     text-align: left;
 }
+
+/* PC: el listado de inventario capturado ocupa todo el alto y ancho de la pantalla */
+@media (min-width: 769px) {
+    #registrosInv #filtros {
+        flex-wrap: nowrap;
+        margin-bottom: 0;
+    }
+    #registrosInv .tabla-contenedor {
+        height: calc(100vh - 170px);
+        margin-top: 5px;
+        box-sizing: border-box;
+    }
+    #tablaDatos2 {
+        margin-top: 0;
+        font-size: 14px;
+    }
+    #tablaDatos2 td {
+        white-space: nowrap;
+    }
+    #tablaDatos2 th {
+        position: sticky; /* encabezado fijo al bajar */
+        top: 0;
+    }
+}
