@@ -1002,6 +1002,13 @@ document.getElementById("filtroInput5").addEventListener("keydown", function(eve
         filtrarDatos5();
     }
 });
+// Listado de inventario capturado: Enter filtra igual que el botón
+document.getElementById("filtroInput2").addEventListener("keydown", function(event) {
+    if (event.key === "Enter") {
+        event.preventDefault();
+        filtrarDatos2();
+    }
+});
 
  function abrirModalContra() {
     document.getElementById("modalContra").style.display = "block";

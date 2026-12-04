@@ -1048,6 +1048,10 @@ select, input {
         flex-wrap: nowrap;
         margin-bottom: 0;
     }
+    #registrosInv #filtros input[type="text"] {
+        flex: 0 1 400px; /* buscador angosto, Filtrar queda al lado */
+        width: 400px;
+    }
     #registrosInv .tabla-contenedor {
         height: calc(100vh - 170px);
         margin-top: 5px;
