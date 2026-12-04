@@ -6,12 +6,16 @@ const inputItem = document.getElementById("item2");
 
 
 let html5QrCode;
+let codigoLeido = false; // true tras la primera lectura: ignora las que lleguen mientras se apaga la cámara
+let audioContext;
    // Detectar el ancho del dispositivo
    const screenWidth = window.innerWidth;
    const screenHeight = window.innerHeight;
    const qrboxSize = Math.min(screenWidth * 0.6, screenHeight * 0.6);
 
 startScanButton.addEventListener("click", () => {
+    codigoLeido = false;
+    prepararPitido(); // el iPhone solo permite sonido si se habilita al tocar un botón
     const qrCodeRegionId = "reader2";
     html5QrCode = new Html5Qrcode(qrCodeRegionId);
 
@@ -28,7 +32,19 @@ startScanButton.addEventListener("click", () => {
     };
 
     function onScanSuccess(decodedText, decodedResult) {
-        decodedText = inputCodigo.value+decodedText
+        if (codigoLeido) return;
+        codigoLeido = true;
+        // PSS: cada escaneo reemplaza el código anterior (no se pega a la par)
+        decodedText = empresa === "PSS" ? decodedText.trim() : inputCodigo.value + decodedText;
+        if (empresa === "PSS") {
+            emitirPitido();
+            // Limpia el producto anterior para no guardar sus datos con otro código
+            inputCodigo.value = decodedText;
+            inputDescripcion.value = "";
+            inputItem.value = "";
+            document.getElementById("unidadMedida2").value = "";
+            cargarLotesSap("");
+        }
         // PSS: busca en ARTICULO, ITEM (barra) y CODIGO_SAP; con varios muestra la lista para elegir
         if (empresa === "PSS") {
             if (buscarCoincidenciasPSS(decodedText).length > 0) {
@@ -36,6 +52,7 @@ startScanButton.addEventListener("click", () => {
                 resolverCodigoPSS(decodedText);
                 return;
             }
+            mostrarToast('Código no existe en artículos: ' + decodedText, 'advertencia');
         } else {
             // Muestra el resultado
             // Busca el producto en el arreglo
@@ -138,8 +155,17 @@ window._scanners.push(() => {
 
 
 
+function prepararPitido() {
+    try {
+        audioContext = audioContext || new (window.AudioContext || window.webkitAudioContext)();
+        audioContext.resume();
+    } catch (e) {
+        console.error("Sonido no disponible:", e);
+    }
+}
+
 function emitirPitido() {
-    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    if (!audioContext) return;
     const oscillator = audioContext.createOscillator();
     const gainNode = audioContext.createGain();
 

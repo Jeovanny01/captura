@@ -832,6 +832,19 @@ function bloquearGuardarInventario(bloquear) {
 
 async function  saveInventario(event) {
     if (guardandoInventario) return; // ya hay un guardado en curso: ignorar toques repetidos
+    // PSS: el código debe existir como ARTICULO
+    if (empresa === "PSS" && !buscarProducto(document.getElementById("codigo2").value)) {
+        bloquearGuardarInventario(true);
+        try {
+            await fetchData(); // por si el artículo es nuevo y la lista en memoria está vieja
+        } finally {
+            bloquearGuardarInventario(false);
+        }
+        if (!buscarProducto(document.getElementById("codigo2").value)) {
+            mostrarToast("No se guardó: el código no existe en artículos. Use Buscar o escanee de nuevo.", 'advertencia');
+            return;
+        }
+    }
     const session = JSON.parse(localStorage.getItem("session") || "{}");
     //event.preventDefault(); // Evitar recarga de la página
     const articulo = document.getElementById("codigo2").value;
