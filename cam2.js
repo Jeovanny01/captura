@@ -68,6 +68,12 @@ startScanButton.addEventListener("click", () => {
                // alert(`Producto encontrado: ${productoEncontrado.ARTICULO}, NOMBRE: ${productoEncontrado.DESCRIPCION}`);
                 return; // Sale de la función para que no continúe
             }
+            // FUNNY: si no está como ARTICULO, buscar también por ITEM (con varios, lista para elegir)
+            if (empresa === "FUNNY" && buscarCoincidenciasPSS(decodedText).length > 0) {
+                detener();
+                resolverCodigoPSS(decodedText);
+                return;
+            }
         }
 
            // emitirPitido();

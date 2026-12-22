@@ -393,7 +393,7 @@ function pintarListaInv(resultados) {
     resultados.forEach(p => {
         const fila = tabla.insertRow();
         fila.style.cursor = "pointer";
-        [p.ARTICULO, p.DESCRIPCION, p.UNIDAD, p.CLASIFICACION].forEach(v => {
+        [p.ARTICULO, p.DESCRIPCION, p.UNIDAD, p.CLASIFICACION ?? p.CATEGORIA].forEach(v => {
             fila.insertCell().textContent = v ?? "";
         });
         fila.addEventListener("click", () => {

@@ -281,6 +281,8 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById("loteL").style.display = "none";
         document.getElementById("precioPublicoL").style.display = "none";
         document.getElementById("precioPublico").style.display = "none";
+        // Inventario: botón para buscar por descripción
+        document.getElementById("btnbuscarNombre").style.display = "";
     } else if (empresa === "PSS") {
         // Captura de inventario: sin Mes, Año ni Precio
         ["month", "monthL", "year", "yearL", "precioPublico", "precioPublicoL"]
@@ -679,8 +681,9 @@ buscar.addEventListener('click', function () {
     const inputCodigo = document.getElementById("codigo2");
     //const inputDescripcion = document.getElementById("descripcion2");
     const inputItem = document.getElementById("item2");
-    // PSS: busca el código en ARTICULO, ITEM (barra) y CODIGO_SAP; si hay varios, lista para elegir
-    if (empresa === "PSS" && resolverCodigoPSS(inputCodigo.value) > 0) return;
+    // PSS y FUNNY: busca el código en ARTICULO, ITEM (barra) y CODIGO_SAP; si hay varios, lista para elegir
+    const busquedaAmplia = empresa === "PSS" || empresa === "FUNNY";
+    if (busquedaAmplia && resolverCodigoPSS(inputCodigo.value) > 0) return;
 
     // Intentar buscar con el valor de `txtcodigo2`
     const productoCodigo = buscarProducto(inputCodigo.value);
@@ -690,15 +693,16 @@ buscar.addEventListener('click', function () {
         return; // Salir de la función
     }
     // Si no lo encuentra por código, intenta con el valor de `txtitem2`
-    const productoItem = buscarItems(inputItem.value);
+    // (PSS y FUNNY: solo si el código está vacío; si no, ITEM No. trae el producto anterior)
+    const productoItem = (busquedaAmplia && inputCodigo.value.trim() !== "") ? null : buscarItems(inputItem.value);
     if (productoItem) {
         // Si encuentra el producto por ítem
         actualizarCampos(productoItem);
         return; // Salir de la función
     }
 
-    // PSS: si escribió algo y no lo encontró, mostrar coincidencias por nombre
-    if (empresa === "PSS" && inputCodigo.value.trim() !== "") {
+    // PSS y FUNNY: si escribió algo y no lo encontró, mostrar coincidencias por descripción
+    if (busquedaAmplia && inputCodigo.value.trim() !== "") {
         abrirBuscarNombreInv(inputCodigo.value);
         return;
     }
