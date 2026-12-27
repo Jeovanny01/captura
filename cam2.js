@@ -36,15 +36,19 @@ startScanButton.addEventListener("click", () => {
         if (typeof guardandoInventario !== "undefined" && guardandoInventario) return; // guardando: no cambiar el código
         codigoLeido = true;
         // PSS: cada escaneo reemplaza el código anterior (no se pega a la par)
-        decodedText = empresa === "PSS" ? decodedText.trim() : inputCodigo.value + decodedText;
-        if (empresa === "PSS") {
+        // FUNNY igual: antes se pegaba y quedaban códigos como 6965880005245 + 6965880...
+        const reemplaza = empresa === "PSS" || empresa === "FUNNY";
+        decodedText = reemplaza ? decodedText.trim() : inputCodigo.value + decodedText;
+        if (reemplaza) {
             emitirPitido();
             // Limpia el producto anterior para no guardar sus datos con otro código
             inputCodigo.value = decodedText;
             inputDescripcion.value = "";
             inputItem.value = "";
-            document.getElementById("unidadMedida2").value = "";
-            cargarLotesSap("");
+            if (empresa === "PSS") {
+                document.getElementById("unidadMedida2").value = "";
+                cargarLotesSap("");
+            }
         }
         // PSS: busca en ARTICULO, ITEM (barra) y CODIGO_SAP; con varios muestra la lista para elegir
         if (empresa === "PSS") {
@@ -75,6 +79,7 @@ startScanButton.addEventListener("click", () => {
                 resolverCodigoPSS(decodedText);
                 return;
             }
+            if (empresa === "FUNNY") mostrarToast('Código no existe en artículos: ' + decodedText, 'advertencia');
         }
 
            // emitirPitido();

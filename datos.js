@@ -847,8 +847,8 @@ function bloquearGuardarInventario(bloquear) {
 
 async function  saveInventario(event) {
     if (guardandoInventario) return; // ya hay un guardado en curso: ignorar toques repetidos
-    // PSS: el código debe existir como ARTICULO
-    if (empresa === "PSS" && !buscarProducto(document.getElementById("codigo2").value)) {
+    // PSS y FUNNY: el código debe existir como ARTICULO (evita barras pegadas por doble escaneo o texto de más)
+    if ((empresa === "PSS" || empresa === "FUNNY") && !buscarProducto(document.getElementById("codigo2").value)) {
         bloquearGuardarInventario(true);
         try {
             await fetchData(); // por si el artículo es nuevo y la lista en memoria está vieja
