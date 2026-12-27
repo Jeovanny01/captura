@@ -828,6 +828,20 @@ function bloquearGuardarInventario(bloquear) {
     const boton = document.querySelector('#formInventario input[type="submit"]');
     boton.disabled = bloquear;
     boton.value = bloquear ? "Guardando..." : "Guardar";
+    // Mientras guarda, nada del formulario se puede cambiar: lo que se envía es lo que se ve
+    document.querySelectorAll('#formInventario input:not([type="submit"]), #formInventario textarea, #formInventario select, #formInventario button')
+        .forEach(el => {
+            if (bloquear) {
+                if (el.dataset.bloqueoPrevio === undefined) {
+                    el.dataset.bloqueoPrevio = (el.tagName === "SELECT" || el.tagName === "BUTTON") ? (el.disabled ? "1" : "0") : (el.readOnly ? "1" : "0");
+                }
+                if (el.tagName === "SELECT" || el.tagName === "BUTTON") el.disabled = true; else el.readOnly = true;
+            } else if (el.dataset.bloqueoPrevio !== undefined) {
+                const previo = el.dataset.bloqueoPrevio === "1";
+                if (el.tagName === "SELECT" || el.tagName === "BUTTON") el.disabled = previo; else el.readOnly = previo;
+                delete el.dataset.bloqueoPrevio;
+            }
+        });
 }
 
 async function  saveInventario(event) {
