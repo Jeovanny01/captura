@@ -891,6 +891,7 @@ function marcarMiRegistroInv(idLocal, estado, id) {
     const r = lista.find(x => x.idLocal === idLocal);
     if (!r) return;
     r.estado = estado;
+    if (estado === "enviando") r.t = Date.now(); // reintento: cuenta desde ahora
     if (id !== undefined && id !== null) r.id = id;
     guardarMisRegistrosInv(lista);
 }
@@ -904,7 +905,8 @@ function pintarMisRegistrosInv() {
     const estados = {
         ok: r => `<span class="mr-ok">✓ ID ${esc(r.id ?? "")}</span>`,
         enviando: () => `<span class="mr-env">Enviando…</span>`,
-        sin_respuesta: () => `<span class="mr-dud" title="Puede que sí se haya guardado: revise en Registros Inv.">⚠ Sin respuesta</span>`,
+        sin_respuesta: r => `<span class="mr-dud" title="Puede que sí se haya guardado: revise en Registros Inv.">⚠ Sin respuesta</span>` +
+            (r.envio ? `<br><button type="button" class="mr-reintentar" data-id="${esc(r.idLocal)}">↻ Reintentar</button>` : ""),
         error: () => `<span class="mr-err">✗ Error</span>`
     };
     const filas = lista.map(r => {
@@ -916,6 +918,46 @@ function pintarMisRegistrosInv() {
     cont.innerHTML = `<h3>Mis últimos registros</h3><div class="mr-scroll"><table>` +
         `<tr><th>Hora</th><th>Artículo</th><th>Cant</th><th>Ubicación</th><th>Estado</th></tr>${filas}</table></div>`;
 }
+
+// Reenvía un registro que quedó "Sin respuesta" (mismos datos que el envío original)
+let reintentandoInv = false;
+async function reintentarMiRegistroInv(idLocal) {
+    if (reintentandoInv) return;
+    const r = leerMisRegistrosInv().find(x => x.idLocal === idLocal);
+    if (!r || !r.envio) return;
+    if (!confirm("Reintentar: " + r.cantidad + " de " + r.articulo + " en \"" + r.ubicacion + "\".\n\n" +
+                 "Si el primer intento sí se guardó, quedará repetido. Si tiene duda, revise antes en Registros Inv.\n\n¿Reintentar?")) return;
+    reintentandoInv = true;
+    marcarMiRegistroInv(idLocal, "enviando");
+    try {
+        const resp = await fetch(url + "inventario", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(r.envio)
+        });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const result = await resp.json();
+        if (result.success) {
+            const fila0 = Array.isArray(result.data) && result.data[0] ? result.data[0] : {};
+            marcarMiRegistroInv(idLocal, "ok", fila0.ID ?? Object.values(fila0)[0] ?? null);
+            registrarEnvioInv(r.articulo, r.cantidad, r.ubicacion, r.bodega);
+            inventarioDesactualizado = true;
+            mostrarToast("Guardado: " + r.cantidad + " de " + r.articulo, "info");
+        } else {
+            marcarMiRegistroInv(idLocal, "error");
+            alert("El servidor rechazó el registro: " + JSON.stringify(result.data));
+        }
+    } catch (error) {
+        marcarMiRegistroInv(idLocal, "sin_respuesta");
+        mostrarToast("Sigue sin respuesta del servidor. Revise la señal e intente de nuevo.", "advertencia");
+    } finally {
+        reintentandoInv = false;
+    }
+}
+document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest(".mr-reintentar");
+    if (b) reintentarMiRegistroInv(b.dataset.id);
+});
 
 async function  saveInventario(event) {
     if (guardandoInventario) return; // ya hay un guardado en curso: ignorar toques repetidos
@@ -970,7 +1012,8 @@ if (!descripcion || descripcion.trim() === "") {
         }
     }
     registrarEnvioInv(articulo, cantidad, ubicacion, sucursal); // al enviar, aunque no llegue la respuesta
-    const idLocal = agregarMiRegistroInv({ articulo, descripcion, cantidad, ubicacion, bodega: sucursal });
+    const idLocal = agregarMiRegistroInv({ articulo, descripcion, cantidad, ubicacion, bodega: sucursal,
+        envio: { accion: "INSERT", articulo, cantidad, usuario: session.user, ubicacion, factor, descripcion, item, bodega: sucursal, bd, empresa, lote, vence, precio } });
 
         bloquearGuardarInventario(true);
         // Envía los datos al backend mediante fetch

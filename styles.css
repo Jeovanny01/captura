@@ -1083,3 +1083,5 @@ select, input {
 #misRegistrosInv .mr-env { color: #555; white-space: nowrap; }
 #misRegistrosInv .mr-dud { color: #b35900; white-space: nowrap; font-weight: bold; }
 #misRegistrosInv .mr-err { color: #c62828; white-space: nowrap; }
+#misRegistrosInv .mr-reintentar { margin-top: 4px; padding: 6px 10px; font-size: 14px; background: #b35900; color: #fff; border: 0; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+#misRegistrosInv .mr-reintentar:disabled { opacity: .5; }
