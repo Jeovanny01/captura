@@ -916,8 +916,9 @@ function pintarMisRegistrosInv() {
         ok: r => `<span class="mr-ok">✓ ID ${esc(r.id ?? "")}</span>`,
         enviando: () => `<span class="mr-env">Enviando…</span>`,
         sin_respuesta: r => `<span class="mr-dud" title="Puede que sí se haya guardado: revise en Registros Inv.">⚠ Sin respuesta</span>` +
-            (obtenerEnvioInv(r) ? `<br><button type="button" class="mr-reintentar" data-id="${esc(r.idLocal)}">↻ Reintentar</button>` : "") +
-            ` <button type="button" class="mr-quitar" data-id="${esc(r.idLocal)}" title="Quitar de la lista (ya se guardó o no se necesita)">✕</button>`,
+            `<div class="mr-acciones">` +
+            (obtenerEnvioInv(r) ? `<button type="button" class="mr-reintentar" data-id="${esc(r.idLocal)}" title="Enviar solo este registro">↻ Enviar</button>` : "") +
+            `<button type="button" class="mr-quitar" data-id="${esc(r.idLocal)}" title="Quitar de la lista (ya se guardó o no se necesita)">✕</button></div>`,
         error: () => `<span class="mr-err">✗ Error</span>`
     };
     const pendientes = lista.filter(r => esPendienteInv(r) && obtenerEnvioInv(r)).length;
@@ -979,7 +980,7 @@ async function reintentarMiRegistroInv(idLocal) {
     if (reintentandoInv) return;
     const r = leerMisRegistrosInv().find(x => x.idLocal === idLocal);
     if (!r || !obtenerEnvioInv(r)) return;
-    if (!confirm("Reintentar: " + r.cantidad + " de " + r.articulo + " en \"" + r.ubicacion + "\".\n\n" + AVISO_REPETIDO_REINTENTO + "\n\n¿Reintentar?")) return;
+    if (!confirm("Enviar: " + r.cantidad + " de " + r.articulo + " en \"" + r.ubicacion + "\".\n\n" + AVISO_REPETIDO_REINTENTO + "\n\n¿Enviar este registro?")) return;
     reintentandoInv = true;
     try {
         const res = await enviarPendienteInv(r);
