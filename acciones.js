@@ -338,6 +338,7 @@ try {
     });
 
     // El listado de inventario ya no se descarga al iniciar: se carga al abrir Registros Inv. (ver showSection)
+    pintarMisRegistrosInv(); // "Mis últimos registros" debajo de Captura de inventario
       document.title = 'Evolution-- Usuario: ' + session.user;
 
 

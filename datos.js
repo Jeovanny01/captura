@@ -866,6 +866,57 @@ function registrarEnvioInv(articulo, cantidad, ubicacion, sucursal) {
     localStorage.setItem("enviosInvRecientes", JSON.stringify(lista.slice(-50)));
 }
 
+// "Mis últimos registros": lo enviado desde este celular por el usuario, con su estado
+const MAX_MIS_REGISTROS = 10;
+function claveMisRegistrosInv() {
+    const s = JSON.parse(localStorage.getItem("session") || "{}");
+    return "misRegistrosInv_" + empresa + "_" + (s.user || "");
+}
+function leerMisRegistrosInv() {
+    try { return JSON.parse(localStorage.getItem(claveMisRegistrosInv()) || "[]"); } catch (e) { return []; }
+}
+function guardarMisRegistrosInv(lista) {
+    localStorage.setItem(claveMisRegistrosInv(), JSON.stringify(lista.slice(0, MAX_MIS_REGISTROS)));
+    pintarMisRegistrosInv();
+}
+function agregarMiRegistroInv(datos) {
+    const idLocal = Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+    const lista = leerMisRegistrosInv();
+    lista.unshift({ idLocal, t: Date.now(), estado: "enviando", id: null, ...datos });
+    guardarMisRegistrosInv(lista);
+    return idLocal;
+}
+function marcarMiRegistroInv(idLocal, estado, id) {
+    const lista = leerMisRegistrosInv();
+    const r = lista.find(x => x.idLocal === idLocal);
+    if (!r) return;
+    r.estado = estado;
+    if (id !== undefined && id !== null) r.id = id;
+    guardarMisRegistrosInv(lista);
+}
+function pintarMisRegistrosInv() {
+    const cont = document.getElementById("misRegistrosInv");
+    if (!cont) return;
+    const lista = leerMisRegistrosInv();
+    if (!lista.length) { cont.style.display = "none"; return; }
+    cont.style.display = "block";
+    const esc = v => String(v ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const estados = {
+        ok: r => `<span class="mr-ok">✓ ID ${esc(r.id ?? "")}</span>`,
+        enviando: () => `<span class="mr-env">Enviando…</span>`,
+        sin_respuesta: () => `<span class="mr-dud" title="Puede que sí se haya guardado: revise en Registros Inv.">⚠ Sin respuesta</span>`,
+        error: () => `<span class="mr-err">✗ Error</span>`
+    };
+    const filas = lista.map(r => {
+        const h = new Date(r.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        return `<tr><td>${h}</td><td><b>${esc(r.articulo)}</b><br><small>${esc(r.descripcion)}</small></td>` +
+               `<td class="mr-cant">${esc(r.cantidad)}</td><td><small>${esc(r.ubicacion)}</small></td>` +
+               `<td>${(estados[(r.estado === "enviando" && Date.now() - r.t > 120000) ? "sin_respuesta" : r.estado] || estados.error)(r)}</td></tr>`;
+    }).join("");
+    cont.innerHTML = `<h3>Mis últimos registros</h3><div class="mr-scroll"><table>` +
+        `<tr><th>Hora</th><th>Artículo</th><th>Cant</th><th>Ubicación</th><th>Estado</th></tr>${filas}</table></div>`;
+}
+
 async function  saveInventario(event) {
     if (guardandoInventario) return; // ya hay un guardado en curso: ignorar toques repetidos
     // PSS y FUNNY: el código debe existir como ARTICULO (evita barras pegadas por doble escaneo o texto de más)
@@ -919,6 +970,7 @@ if (!descripcion || descripcion.trim() === "") {
         }
     }
     registrarEnvioInv(articulo, cantidad, ubicacion, sucursal); // al enviar, aunque no llegue la respuesta
+    const idLocal = agregarMiRegistroInv({ articulo, descripcion, cantidad, ubicacion, bodega: sucursal });
 
         bloquearGuardarInventario(true);
         // Envía los datos al backend mediante fetch
@@ -944,6 +996,8 @@ if (!descripcion || descripcion.trim() === "") {
                 const result = JSON.parse(text);
                 console.log(result);  // Ver el contenido del objeto JSON
                 if (result.success) {
+                    const fila0 = Array.isArray(result.data) && result.data[0] ? result.data[0] : {};
+                    marcarMiRegistroInv(idLocal, "ok", fila0.ID ?? Object.values(fila0)[0] ?? null);
                     //alert('Producto registrado con éxito');
                     alert('Inventario registrado con éxito codigo: ' + articulo + "  Cantidad: " + cantidad);
                     // Limpiar el formulario
@@ -961,6 +1015,7 @@ if (!descripcion || descripcion.trim() === "") {
                         window.scrollTo(0, 0);
                         inventarioDesactualizado = true; // se recarga al abrir Registros Inv.
                 } else {
+                    marcarMiRegistroInv(idLocal, "error");
                     const errorMessage = result.data[0].ErrorMessage;
                     if (errorMessage.includes("Violation of PRIMARY KEY")) {
                       console.log("El mensaje contiene 'Violation of PRIMARY KEY'.");
@@ -985,6 +1040,7 @@ if (!descripcion || descripcion.trim() === "") {
         })
         .catch(error => {
             console.error('Error al procesar la solicitud:', error);
+            marcarMiRegistroInv(idLocal, "sin_respuesta");
             alert('No se recibió respuesta del servidor. Antes de guardar de nuevo, revise en Registros Inv. si ya quedó guardado.\n\nDetalle: ' + (error && error.message ? error.message : error));
         })
         .finally(() => bloquearGuardarInventario(false));

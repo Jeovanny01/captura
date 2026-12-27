@@ -1069,3 +1069,17 @@ select, input {
         top: 0;
     }
 }
+
+/* Mis últimos registros (debajo de Captura de inventario) */
+#misRegistrosInv { margin: 16px 0 24px; }
+#misRegistrosInv h3 { margin: 0 0 8px; font-size: 1.05em; }
+#misRegistrosInv .mr-scroll { overflow-x: auto; }
+#misRegistrosInv table { width: 100%; border-collapse: collapse; font-size: 14px; }
+#misRegistrosInv th, #misRegistrosInv td { padding: 6px; border-bottom: 1px solid #ddd; text-align: left; vertical-align: top; }
+#misRegistrosInv th { background: #f2f2f2; }
+#misRegistrosInv small { color: #666; }
+#misRegistrosInv .mr-cant { font-weight: bold; text-align: right; }
+#misRegistrosInv .mr-ok { color: #1a7f37; white-space: nowrap; }
+#misRegistrosInv .mr-env { color: #555; white-space: nowrap; }
+#misRegistrosInv .mr-dud { color: #b35900; white-space: nowrap; font-weight: bold; }
+#misRegistrosInv .mr-err { color: #c62828; white-space: nowrap; }
