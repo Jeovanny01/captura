@@ -916,11 +916,11 @@ function pintarMisRegistrosInv() {
         ok: r => `<span class="mr-ok">✓ ID ${esc(r.id ?? "")}</span>`,
         enviando: () => `<span class="mr-env">Enviando…</span>`,
         sin_respuesta: r => `<span class="mr-dud" title="Puede que sí se haya guardado: revise en Registros Inv.">⚠ Sin respuesta</span>` +
-            (r.envio ? `<br><button type="button" class="mr-reintentar" data-id="${esc(r.idLocal)}">↻ Reintentar</button>` : "") +
+            (obtenerEnvioInv(r) ? `<br><button type="button" class="mr-reintentar" data-id="${esc(r.idLocal)}">↻ Reintentar</button>` : "") +
             ` <button type="button" class="mr-quitar" data-id="${esc(r.idLocal)}" title="Quitar de la lista (ya se guardó o no se necesita)">✕</button>`,
         error: () => `<span class="mr-err">✗ Error</span>`
     };
-    const pendientes = lista.filter(r => esPendienteInv(r) && r.envio).length;
+    const pendientes = lista.filter(r => esPendienteInv(r) && obtenerEnvioInv(r)).length;
     const filas = lista.map(r => {
         const h = new Date(r.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         return `<tr${esPendienteInv(r) ? ' class="mr-fila-pend"' : ""}><td>${h}</td><td><b>${esc(r.articulo)}</b><br><small>${esc(r.descripcion)}</small></td>` +
@@ -933,6 +933,20 @@ function pintarMisRegistrosInv() {
         `<div class="mr-scroll"><table><tr><th>Hora</th><th>Artículo</th><th>Cant</th><th>Ubicación</th><th>Estado</th></tr>${filas}</table></div>`;
 }
 
+// Datos para reenviar. Los registros anteriores a la versión 20261227g no guardaban el envío completo:
+// se arma con lo que hay (artículo, cantidad, ubicación, bodega) y lo demás como se guarda normalmente
+// (usuario de la sesión, unidades por caja 1, sin lote ni vencimiento, precio 0, ITEM de la lista de productos).
+function obtenerEnvioInv(r) {
+    if (r.envio) return r.envio;
+    if (!r.articulo || r.cantidad === undefined || r.cantidad === "" || !r.bodega) return null;
+    const s = JSON.parse(localStorage.getItem("session") || "{}");
+    if (!s.user) return null;
+    const p = (typeof buscarProducto === "function" && typeof productos !== "undefined") ? buscarProducto(r.articulo) : null;
+    return { accion: "INSERT", articulo: r.articulo, cantidad: r.cantidad, usuario: s.user, ubicacion: r.ubicacion || "",
+             factor: "1", descripcion: r.descripcion || (p ? p.DESCRIPCION : ""), item: p ? (p.ITEM || "") : "",
+             bodega: r.bodega, bd, empresa, lote: "", vence: "", precio: 0 };
+}
+
 // Reenvía un registro pendiente (mismos datos que el envío original). Devuelve "ok", "error" o "sin_respuesta".
 let reintentandoInv = false;
 async function enviarPendienteInv(r) {
@@ -941,7 +955,7 @@ async function enviarPendienteInv(r) {
         const resp = await fetch(url + "inventario", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(r.envio)
+            body: JSON.stringify(obtenerEnvioInv(r))
         });
         if (!resp.ok) throw new Error("HTTP " + resp.status);
         const result = await resp.json();
@@ -964,7 +978,7 @@ const AVISO_REPETIDO_REINTENTO = "Si el primer intento sí se guardó, quedará 
 async function reintentarMiRegistroInv(idLocal) {
     if (reintentandoInv) return;
     const r = leerMisRegistrosInv().find(x => x.idLocal === idLocal);
-    if (!r || !r.envio) return;
+    if (!r || !obtenerEnvioInv(r)) return;
     if (!confirm("Reintentar: " + r.cantidad + " de " + r.articulo + " en \"" + r.ubicacion + "\".\n\n" + AVISO_REPETIDO_REINTENTO + "\n\n¿Reintentar?")) return;
     reintentandoInv = true;
     try {
@@ -976,7 +990,7 @@ async function reintentarMiRegistroInv(idLocal) {
 }
 async function reintentarTodosInv() {
     if (reintentandoInv) return;
-    const pendientes = leerMisRegistrosInv().filter(r => esPendienteInv(r) && r.envio);
+    const pendientes = leerMisRegistrosInv().filter(r => esPendienteInv(r) && obtenerEnvioInv(r));
     if (!pendientes.length) return;
     if (!confirm("Reintentar " + pendientes.length + " registro(s) sin confirmar.\n\n" + AVISO_REPETIDO_REINTENTO + "\n\n¿Reintentar todos?")) return;
     reintentandoInv = true;
