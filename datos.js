@@ -15,6 +15,20 @@ try {
 } catch (e) {
     console.error("Error al leer caché de productos:", e);
 }
+// Para lecturas (no guardados): reintenta si no hay respuesta o el servidor da error 5xx.
+// Leer dos veces no duplica nada; los guardados NO usan esto.
+async function fetchReintentando(direccion, opciones, intentos = 3) {
+    for (let i = 1; ; i++) {
+        try {
+            const resp = await fetch(direccion, opciones);
+            if (resp.status >= 500 && i < intentos) throw new Error("HTTP " + resp.status);
+            return resp;
+        } catch (e) {
+            if (i >= intentos) throw e;
+            await new Promise(r => setTimeout(r, 2000 * i)); // 2 s, 4 s
+        }
+    }
+}
 let productosTablaPrec = [];
 let inventarioTabla = [];
 let inventarioDesactualizado = true; // el listado (2+ MB) se descarga solo al abrir Registros Inv.
@@ -153,7 +167,14 @@ async function cargarClientes() {
        
     } catch (error) {
         console.error('Error al cargar los clientes:', error.message);
-        alert('Error al cargar clientes: ' + error.message);
+        let guardados = [];
+        try { guardados = JSON.parse(localStorage.getItem('clientesTabla') || "[]"); } catch (e) {}
+        if (Array.isArray(guardados) && guardados.length > 0) {
+            if (!clientesTabla.length) clientesTabla = guardados;
+            mostrarToast("Sin conexión con el servidor: se usan los clientes guardados (" + guardados.length + ").", 'advertencia');
+        } else {
+            alert('Error al cargar clientes: ' + error.message);
+        }
     }
 };
 async function cargarCotizaciones(fi,ff) {
@@ -2659,7 +2680,7 @@ function cargarFormulario4(registro,index) {
 async function fetchData() {
     try {
         // Llama al endpoint con las fechas como parámetros
-        const response = await fetch(url + "selectProductos", {
+        const response = await fetchReintentando(url + "selectProductos", {
             method: "POST",
             headers: {
                 "Content-Type": "application/json"
@@ -2690,7 +2711,12 @@ async function fetchData() {
         }
     } catch (error) {
         console.error('Error al obtener los datos:', error);
-        alert('Error al cargar productos: ' + error.message);
+        if (productos && productos.length > 0) {
+            // Se sigue con la lista guardada en el celular (la del último ingreso)
+            mostrarToast("Sin conexión con el servidor: se usan los productos guardados (" + productos.length + ").", 'advertencia');
+        } else {
+            alert('Error al cargar productos: ' + error.message);
+        }
     }
 }
 
@@ -2829,7 +2855,7 @@ async function fetchDataExist(articulo) {
 async function fetchDataClientes() {
     try {
         // Llama al endpoint con las fechas como parámetros
-        const response = await fetch(url + "ConsultarClientes", {
+        const response = await fetchReintentando(url + "ConsultarClientes", {
             method: "POST",
             headers: {
                 "Content-Type": "application/json"
