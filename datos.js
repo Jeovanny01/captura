@@ -845,6 +845,27 @@ function bloquearGuardarInventario(bloquear) {
         });
 }
 
+// Envíos de inventario de los últimos 2 minutos en este celular (para avisar de posibles repetidos)
+const VENTANA_REPETIDO_MS = 120000;
+function leerEnviosInv() {
+    try {
+        const lista = JSON.parse(localStorage.getItem("enviosInvRecientes") || "[]");
+        return lista.filter(e => Date.now() - e.t < VENTANA_REPETIDO_MS);
+    } catch (e) { return []; }
+}
+function claveEnvioInv(articulo, cantidad, ubicacion, sucursal) {
+    return [String(articulo).trim().toUpperCase(), Number(cantidad), String(ubicacion).trim().toUpperCase(), String(sucursal)].join("|");
+}
+function buscarEnvioRecienteInv(articulo, cantidad, ubicacion, sucursal) {
+    const clave = claveEnvioInv(articulo, cantidad, ubicacion, sucursal);
+    return leerEnviosInv().reverse().find(e => e.k === clave) || null;
+}
+function registrarEnvioInv(articulo, cantidad, ubicacion, sucursal) {
+    const lista = leerEnviosInv();
+    lista.push({ k: claveEnvioInv(articulo, cantidad, ubicacion, sucursal), t: Date.now() });
+    localStorage.setItem("enviosInvRecientes", JSON.stringify(lista.slice(-50)));
+}
+
 async function  saveInventario(event) {
     if (guardandoInventario) return; // ya hay un guardado en curso: ignorar toques repetidos
     // PSS y FUNNY: el código debe existir como ARTICULO (evita barras pegadas por doble escaneo o texto de más)
@@ -887,7 +908,18 @@ if (!descripcion || descripcion.trim() === "") {
     mostrarToast("Por favor, cree producto, antes de guardar inventario", 'advertencia');
     return; // Salir de la función o evitar continuar
   }
-   
+    // Posible repetido: mismo artículo, cantidad, ubicación y bodega enviado hace menos de 2 minutos
+    const previo = buscarEnvioRecienteInv(articulo, cantidad, ubicacion, sucursal);
+    if (previo) {
+        const seg = Math.round((Date.now() - previo.t) / 1000);
+        const hace = seg < 60 ? seg + " segundos" : Math.floor(seg / 60) + " min " + (seg % 60) + " s";
+        if (!confirm("Posible repetido: ya registraste " + cantidad + " de " + articulo +
+                     " en \"" + ubicacion + "\" hace " + hace + ".\n\n¿Guardar otra vez?")) {
+            return;
+        }
+    }
+    registrarEnvioInv(articulo, cantidad, ubicacion, sucursal); // al enviar, aunque no llegue la respuesta
+
         bloquearGuardarInventario(true);
         // Envía los datos al backend mediante fetch
         fetch(url+"inventario", {
