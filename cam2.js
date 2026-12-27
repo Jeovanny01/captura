@@ -33,6 +33,7 @@ startScanButton.addEventListener("click", () => {
 
     function onScanSuccess(decodedText, decodedResult) {
         if (codigoLeido) return;
+        if (typeof guardandoInventario !== "undefined" && guardandoInventario) return; // guardando: no cambiar el código
         codigoLeido = true;
         // PSS: cada escaneo reemplaza el código anterior (no se pega a la par)
         decodedText = empresa === "PSS" ? decodedText.trim() : inputCodigo.value + decodedText;

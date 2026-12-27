@@ -17,6 +17,7 @@ try {
 }
 let productosTablaPrec = [];
 let inventarioTabla = [];
+let inventarioDesactualizado = true; // el listado (2+ MB) se descarga solo al abrir Registros Inv.
 let pedidoTabla = [];
 let pedidoTabla2 = [];
 let pedidoTabla3 = [];
@@ -926,7 +927,7 @@ if (!descripcion || descripcion.trim() === "") {
                   document.getElementById("sucursal").value =  localStorage.getItem("sucursal")
                         // Regresar al principio de la página
                         window.scrollTo(0, 0);
-                        fetchData2();
+                        inventarioDesactualizado = true; // se recarga al abrir Registros Inv.
                 } else {
                     const errorMessage = result.data[0].ErrorMessage;
                     if (errorMessage.includes("Violation of PRIMARY KEY")) {
@@ -952,7 +953,7 @@ if (!descripcion || descripcion.trim() === "") {
         })
         .catch(error => {
             console.error('Error al procesar la solicitud:', error);
-            alert('No se recibió respuesta del servidor. Antes de guardar de nuevo, revise en Registros Inv. si ya quedó guardado.');
+            alert('No se recibió respuesta del servidor. Antes de guardar de nuevo, revise en Registros Inv. si ya quedó guardado.\n\nDetalle: ' + (error && error.message ? error.message : error));
         })
         .finally(() => bloquearGuardarInventario(false));
 };
@@ -2604,6 +2605,7 @@ async function fetchData2() {
         if (!response.ok) throw new Error('Error al obtener los datos.');
         const data = await response.json();
         inventarioTabla =data
+        inventarioDesactualizado = false;
         // Genera la tabla y la inserta en la sección "datos"
         generarTabla2(data);
     } catch (error) {

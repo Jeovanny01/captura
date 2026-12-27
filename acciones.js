@@ -15,6 +15,8 @@ function showSection(sectionId) {
     detenerTodosLosEscaneres();
     document.querySelectorAll('section').forEach(section => section.style.display = 'none');
     document.getElementById(sectionId).style.display = 'block';
+    // El listado de inventario (2+ MB) se descarga solo al abrirlo, no al iniciar ni tras cada guardado
+    if (sectionId === 'registrosInv' && inventarioDesactualizado) fetchData2();
 }
 
 // Notificación breve no bloqueante, para reemplazar los alert() de validación/éxito
@@ -335,9 +337,7 @@ try {
         if (cargaInicialIndicador) cargaInicialIndicador.classList.remove('mostrar');
     });
 
-    if (["1", "3"].includes(session.userRole)) {
-        fetchData2();
-    }
+    // El listado de inventario ya no se descarga al iniciar: se carga al abrir Registros Inv. (ver showSection)
       document.title = 'Evolution-- Usuario: ' + session.user;
 
 
