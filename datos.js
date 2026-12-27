@@ -875,8 +875,15 @@ function claveMisRegistrosInv() {
 function leerMisRegistrosInv() {
     try { return JSON.parse(localStorage.getItem(claveMisRegistrosInv()) || "[]"); } catch (e) { return []; }
 }
+// Pendiente = sin respuesta (o "enviando" de hace más de 2 min: se cerró la app a mitad)
+function esPendienteInv(r) {
+    return r.estado === "sin_respuesta" || (r.estado === "enviando" && Date.now() - r.t > 120000);
+}
 function guardarMisRegistrosInv(lista) {
-    localStorage.setItem(claveMisRegistrosInv(), JSON.stringify(lista.slice(0, MAX_MIS_REGISTROS)));
+    // Los pendientes nunca se descartan; del resto se guardan los últimos 10
+    let otros = 0;
+    const conservar = lista.filter(r => esPendienteInv(r) || r.estado === "enviando" || ++otros <= MAX_MIS_REGISTROS);
+    localStorage.setItem(claveMisRegistrosInv(), JSON.stringify(conservar));
     pintarMisRegistrosInv();
 }
 function agregarMiRegistroInv(datos) {
@@ -895,6 +902,9 @@ function marcarMiRegistroInv(idLocal, estado, id) {
     if (id !== undefined && id !== null) r.id = id;
     guardarMisRegistrosInv(lista);
 }
+function quitarMiRegistroInv(idLocal) {
+    guardarMisRegistrosInv(leerMisRegistrosInv().filter(x => x.idLocal !== idLocal));
+}
 function pintarMisRegistrosInv() {
     const cont = document.getElementById("misRegistrosInv");
     if (!cont) return;
@@ -906,29 +916,27 @@ function pintarMisRegistrosInv() {
         ok: r => `<span class="mr-ok">✓ ID ${esc(r.id ?? "")}</span>`,
         enviando: () => `<span class="mr-env">Enviando…</span>`,
         sin_respuesta: r => `<span class="mr-dud" title="Puede que sí se haya guardado: revise en Registros Inv.">⚠ Sin respuesta</span>` +
-            (r.envio ? `<br><button type="button" class="mr-reintentar" data-id="${esc(r.idLocal)}">↻ Reintentar</button>` : ""),
+            (r.envio ? `<br><button type="button" class="mr-reintentar" data-id="${esc(r.idLocal)}">↻ Reintentar</button>` : "") +
+            ` <button type="button" class="mr-quitar" data-id="${esc(r.idLocal)}" title="Quitar de la lista (ya se guardó o no se necesita)">✕</button>`,
         error: () => `<span class="mr-err">✗ Error</span>`
     };
+    const pendientes = lista.filter(r => esPendienteInv(r) && r.envio).length;
     const filas = lista.map(r => {
         const h = new Date(r.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        return `<tr><td>${h}</td><td><b>${esc(r.articulo)}</b><br><small>${esc(r.descripcion)}</small></td>` +
+        return `<tr${esPendienteInv(r) ? ' class="mr-fila-pend"' : ""}><td>${h}</td><td><b>${esc(r.articulo)}</b><br><small>${esc(r.descripcion)}</small></td>` +
                `<td class="mr-cant">${esc(r.cantidad)}</td><td><small>${esc(r.ubicacion)}</small></td>` +
-               `<td>${(estados[(r.estado === "enviando" && Date.now() - r.t > 120000) ? "sin_respuesta" : r.estado] || estados.error)(r)}</td></tr>`;
+               `<td>${(estados[esPendienteInv(r) ? "sin_respuesta" : r.estado] || estados.error)(r)}</td></tr>`;
     }).join("");
-    cont.innerHTML = `<h3>Mis últimos registros</h3><div class="mr-scroll"><table>` +
-        `<tr><th>Hora</th><th>Artículo</th><th>Cant</th><th>Ubicación</th><th>Estado</th></tr>${filas}</table></div>`;
+    cont.innerHTML = `<h3>Mis últimos registros</h3>` +
+        (pendientes ? `<div class="mr-aviso">⚠ ${pendientes} ${pendientes === 1 ? "registro sin confirmar" : "registros sin confirmar"} ` +
+                      `<button type="button" class="mr-reintentar-todos">↻ Reintentar todos (${pendientes})</button></div>` : "") +
+        `<div class="mr-scroll"><table><tr><th>Hora</th><th>Artículo</th><th>Cant</th><th>Ubicación</th><th>Estado</th></tr>${filas}</table></div>`;
 }
 
-// Reenvía un registro que quedó "Sin respuesta" (mismos datos que el envío original)
+// Reenvía un registro pendiente (mismos datos que el envío original). Devuelve "ok", "error" o "sin_respuesta".
 let reintentandoInv = false;
-async function reintentarMiRegistroInv(idLocal) {
-    if (reintentandoInv) return;
-    const r = leerMisRegistrosInv().find(x => x.idLocal === idLocal);
-    if (!r || !r.envio) return;
-    if (!confirm("Reintentar: " + r.cantidad + " de " + r.articulo + " en \"" + r.ubicacion + "\".\n\n" +
-                 "Si el primer intento sí se guardó, quedará repetido. Si tiene duda, revise antes en Registros Inv.\n\n¿Reintentar?")) return;
-    reintentandoInv = true;
-    marcarMiRegistroInv(idLocal, "enviando");
+async function enviarPendienteInv(r) {
+    marcarMiRegistroInv(r.idLocal, "enviando");
     try {
         const resp = await fetch(url + "inventario", {
             method: "POST",
@@ -939,24 +947,60 @@ async function reintentarMiRegistroInv(idLocal) {
         const result = await resp.json();
         if (result.success) {
             const fila0 = Array.isArray(result.data) && result.data[0] ? result.data[0] : {};
-            marcarMiRegistroInv(idLocal, "ok", fila0.ID ?? Object.values(fila0)[0] ?? null);
+            marcarMiRegistroInv(r.idLocal, "ok", fila0.ID ?? Object.values(fila0)[0] ?? null);
             registrarEnvioInv(r.articulo, r.cantidad, r.ubicacion, r.bodega);
             inventarioDesactualizado = true;
-            mostrarToast("Guardado: " + r.cantidad + " de " + r.articulo, "info");
-        } else {
-            marcarMiRegistroInv(idLocal, "error");
-            alert("El servidor rechazó el registro: " + JSON.stringify(result.data));
+            return "ok";
         }
+        marcarMiRegistroInv(r.idLocal, "error");
+        console.error("Rechazado al reintentar:", result.data);
+        return "error";
     } catch (error) {
-        marcarMiRegistroInv(idLocal, "sin_respuesta");
-        mostrarToast("Sigue sin respuesta del servidor. Revise la señal e intente de nuevo.", "advertencia");
-    } finally {
-        reintentandoInv = false;
+        marcarMiRegistroInv(r.idLocal, "sin_respuesta");
+        return "sin_respuesta";
     }
 }
+const AVISO_REPETIDO_REINTENTO = "Si el primer intento sí se guardó, quedará repetido. Si tiene duda, revise antes en Registros Inv.";
+async function reintentarMiRegistroInv(idLocal) {
+    if (reintentandoInv) return;
+    const r = leerMisRegistrosInv().find(x => x.idLocal === idLocal);
+    if (!r || !r.envio) return;
+    if (!confirm("Reintentar: " + r.cantidad + " de " + r.articulo + " en \"" + r.ubicacion + "\".\n\n" + AVISO_REPETIDO_REINTENTO + "\n\n¿Reintentar?")) return;
+    reintentandoInv = true;
+    try {
+        const res = await enviarPendienteInv(r);
+        if (res === "ok") mostrarToast("Guardado: " + r.cantidad + " de " + r.articulo, "info");
+        else if (res === "error") alert("El servidor rechazó el registro de " + r.articulo + ".");
+        else mostrarToast("Sigue sin respuesta del servidor. Revise la señal e intente de nuevo.", "advertencia");
+    } finally { reintentandoInv = false; }
+}
+async function reintentarTodosInv() {
+    if (reintentandoInv) return;
+    const pendientes = leerMisRegistrosInv().filter(r => esPendienteInv(r) && r.envio);
+    if (!pendientes.length) return;
+    if (!confirm("Reintentar " + pendientes.length + " registro(s) sin confirmar.\n\n" + AVISO_REPETIDO_REINTENTO + "\n\n¿Reintentar todos?")) return;
+    reintentandoInv = true;
+    const cuenta = { ok: 0, error: 0, sin_respuesta: 0 };
+    try {
+        for (const r of pendientes) {
+            const res = await enviarPendienteInv(r);
+            cuenta[res]++;
+            if (res === "sin_respuesta") { cuenta.sin_respuesta += pendientes.length - (cuenta.ok + cuenta.error + cuenta.sin_respuesta); break; } // sin señal: no seguir
+        }
+    } finally { reintentandoInv = false; }
+    const partes = [];
+    if (cuenta.ok) partes.push(cuenta.ok + " guardado(s)");
+    if (cuenta.error) partes.push(cuenta.error + " rechazado(s)");
+    if (cuenta.sin_respuesta) partes.push(cuenta.sin_respuesta + " siguen sin respuesta");
+    mostrarToast(partes.join(", "), cuenta.sin_respuesta || cuenta.error ? "advertencia" : "info");
+}
 document.addEventListener("click", e => {
-    const b = e.target.closest && e.target.closest(".mr-reintentar");
-    if (b) reintentarMiRegistroInv(b.dataset.id);
+    if (!e.target.closest) return;
+    const uno = e.target.closest(".mr-reintentar");
+    if (uno) return reintentarMiRegistroInv(uno.dataset.id);
+    if (e.target.closest(".mr-reintentar-todos")) return reintentarTodosInv();
+    const quitar = e.target.closest(".mr-quitar");
+    if (quitar && confirm("¿Quitar este registro de la lista?\n\nHágalo solo si ya revisó que sí se guardó o si no lo necesita.")) quitarMiRegistroInv(quitar.dataset.id);
 });
 
 async function  saveInventario(event) {

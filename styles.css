@@ -1085,3 +1085,7 @@ select, input {
 #misRegistrosInv .mr-err { color: #c62828; white-space: nowrap; }
 #misRegistrosInv .mr-reintentar { margin-top: 4px; padding: 6px 10px; font-size: 14px; background: #b35900; color: #fff; border: 0; border-radius: 4px; cursor: pointer; white-space: nowrap; }
 #misRegistrosInv .mr-reintentar:disabled { opacity: .5; }
+#misRegistrosInv .mr-aviso { background: #fff4e5; border: 1px solid #f0b46a; color: #8a4500; border-radius: 6px; padding: 8px; margin-bottom: 8px; font-weight: bold; }
+#misRegistrosInv .mr-reintentar-todos { margin-left: 6px; padding: 8px 12px; font-size: 15px; background: #b35900; color: #fff; border: 0; border-radius: 4px; cursor: pointer; }
+#misRegistrosInv .mr-quitar { margin-top: 4px; padding: 6px 8px; font-size: 14px; background: #eee; color: #555; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; }
+#misRegistrosInv tr.mr-fila-pend td { background: #fff8ef; }
