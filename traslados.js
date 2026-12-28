@@ -27,10 +27,12 @@ function trNum(v) {
     if (!isFinite(n)) return "";
     return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
 }
-function trFecha(txt) { // "2026-12-28 07:23:41" -> "28/12/2026 07:23"
+function trFecha(txt) { // "2026-12-28 17:23:41" -> "28/12/2026 5:23 PM"
     if (!txt) return "";
     const m = String(txt).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
-    return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : String(txt);
+    if (!m) return String(txt);
+    const h = Number(m[4]);
+    return `${m[3]}/${m[2]}/${m[1]} ${h % 12 || 12}:${m[5]} ${h >= 12 ? "PM" : "AM"}`;
 }
 function trHoyISO(diasAtras = 0) {
     const d = new Date(Date.now() - diasAtras * 86400000);

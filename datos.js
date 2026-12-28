@@ -944,7 +944,7 @@ function pintarMisRegistrosInv() {
     };
     const pendientes = lista.filter(r => esPendienteInv(r) && obtenerEnvioInv(r)).length;
     const filas = lista.map(r => {
-        const h = new Date(r.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        const h = new Date(r.t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
         return `<tr${esPendienteInv(r) ? ' class="mr-fila-pend"' : ""}><td>${h}</td><td><b>${esc(r.articulo)}</b><br><small>${esc(r.descripcion)}</small></td>` +
                `<td class="mr-cant">${esc(r.cantidad)}</td><td><small>${esc(r.ubicacion)}</small></td>` +
                `<td>${(estados[esPendienteInv(r) ? "sin_respuesta" : r.estado] || estados.error)(r)}</td></tr>`;
