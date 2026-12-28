@@ -179,6 +179,17 @@ function trPintarLineas() {
 }
 
 // ---------------------------------------------------------------- artículo
+// Fardos = piezas / UNIDADES_FARDO del artículo. Ej: 24 pcs con 12 por fardo = "2"; 30 pcs = "2 + 6 pcs"
+function trCalcFardos(p, cantidad) {
+    const uf = Number(p && p.UNIDADES_FARDO), c = Number(cantidad);
+    if (!(uf > 0) || !(c > 0)) return "";
+    const f = Math.floor(c / uf), resto = Math.round((c - f * uf) * 100) / 100;
+    if (!f) return "0 + " + trNum(resto) + " pcs";
+    return resto ? f + " + " + trNum(resto) + " pcs" : String(f);
+}
+function trActualizarFardos() {
+    document.getElementById("trFardos").value = trCalcFardos(trProductoSel, document.getElementById("trCantidad").value);
+}
 function trBuscarCodigo(codigo) {
     const cod = (codigo || "").trim().toUpperCase();
     if (!cod) return [];
@@ -189,7 +200,8 @@ function trElegirProducto(p) {
     trProductoSel = p;
     document.getElementById("trCodigo").value = p.ARTICULO;
     document.getElementById("trProducto").innerHTML =
-        `<b>${trEsc(p.ITEM || "")}</b> ${trEsc(p.DESCRIPCION || "")} <span class="tr-gris">(${trEsc(p.ARTICULO)})</span>`;
+        `<b>${trEsc(p.ITEM || "")}</b> ${trEsc(p.DESCRIPCION || "")} <span class="tr-gris">(${trEsc(p.ARTICULO)})${Number(p.UNIDADES_FARDO) > 0 ? " · " + trNum(p.UNIDADES_FARDO) + " pcs por fardo" : " · sin unidades por fardo"}</span>`;
+    trActualizarFardos();
     document.getElementById("trResultados").innerHTML = "";
     document.getElementById("trExistencia").textContent = "";
     trMostrarExistencia(p.ARTICULO);
@@ -246,7 +258,7 @@ function trAgregarLinea() {
     if (repetida >= 0 && !confirm(`${p.ITEM || p.ARTICULO} ya está en la línea ${repetida + 1}. ¿Agregarlo otra vez?`)) return;
     trBorrador.lineas.push({
         articulo: p.ARTICULO, item: p.ITEM || "", descripcion: p.DESCRIPCION || "",
-        cantidad, fardos: document.getElementById("trFardos").value.trim(), obs: document.getElementById("trObs").value.trim()
+        cantidad, fardos: trCalcFardos(p, cantidad), obs: document.getElementById("trObs").value.trim()
     });
     trGuardarBorrador();
     trProductoSel = null;
@@ -759,7 +771,8 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("trCodigo").addEventListener("keydown", e => {
         if (e.key === "Enter") { e.preventDefault(); if (e.target.value.trim()) trBuscarNombre(); }
     });
-    document.getElementById("trCodigo").addEventListener("input", () => { trProductoSel = null; document.getElementById("trProducto").textContent = ""; });
+    document.getElementById("trCodigo").addEventListener("input", () => { trProductoSel = null; document.getElementById("trProducto").textContent = ""; trActualizarFardos(); });
+    document.getElementById("trCantidad").addEventListener("input", trActualizarFardos);
     document.getElementById("trCantidad").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); trAgregarLinea(); } });
     ["trTipo", "trOrigen", "trDestino", "trReferencia", "trEntrega", "trReviso", "trCajas", "trBolsas", "trNotas"].forEach(id =>
         document.getElementById(id).addEventListener("change", trLeerEncabezado));

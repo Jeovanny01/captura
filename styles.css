@@ -1135,3 +1135,4 @@ select, input {
 #traslados .tr-firma-img { max-width: 260px; width: 100%; display: block; margin-top: 6px; border: 1px solid #ddd; background: #fff; }
 #traslados .tr-firma { width: 100%; max-width: 520px; display: block; border: 2px dashed #8a94a8; border-radius: 8px; background: #fff; touch-action: none; }
 #traslados .tr-acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+#traslados .tr-solo-lectura { background: #eef1f6; color: #223; font-weight: bold; }
