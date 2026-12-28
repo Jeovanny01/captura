@@ -179,7 +179,7 @@ function trPintarLineas() {
 }
 
 // ---------------------------------------------------------------- artículo
-// Fardos = piezas / UNIDADES_FARDO del artículo. Ej: 24 pcs con 12 por fardo = "2"; 30 pcs = "2 + 6 pcs"
+// Fardos = piezas / UNIDADES_FARDO del artículo (se llena solo y se puede corregir a mano). Ej: 24 pcs con 12 por fardo = "2"; 30 pcs = "2 + 6 pcs"
 function trCalcFardos(p, cantidad) {
     const uf = Number(p && p.UNIDADES_FARDO), c = Number(cantidad);
     if (!(uf > 0) || !(c > 0)) return "";
@@ -258,7 +258,7 @@ function trAgregarLinea() {
     if (repetida >= 0 && !confirm(`${p.ITEM || p.ARTICULO} ya está en la línea ${repetida + 1}. ¿Agregarlo otra vez?`)) return;
     trBorrador.lineas.push({
         articulo: p.ARTICULO, item: p.ITEM || "", descripcion: p.DESCRIPCION || "",
-        cantidad, fardos: trCalcFardos(p, cantidad), obs: document.getElementById("trObs").value.trim()
+        cantidad, fardos: document.getElementById("trFardos").value.trim(), obs: document.getElementById("trObs").value.trim()
     });
     trGuardarBorrador();
     trProductoSel = null;
