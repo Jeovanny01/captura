@@ -11,7 +11,7 @@ const TR_CLAVE_BORRADOR = () => `trasladoBorrador_${empresa}_${session.user || "
 const TR_CLAVE_PREF = () => `trasladoPref_${empresa}_${session.user || ""}`;
 
 let trBodegas = [];
-let trUsuarios = [];       // usuarios del login para sugerir Entrega / Revisó
+let trUsuarios = [];       // usuarios del login para sugerir Entrega / Revisó / Recibe
 let trBorrador = null;      // traslado en captura (se guarda en el celular)
 let trProductoSel = null;   // artículo elegido para agregar
 let trDetalleActual = null; // { enc, lineas } del traslado abierto
@@ -172,7 +172,7 @@ function trLeerEncabezado() {
     const v = id => document.getElementById(id).value;
     Object.assign(trBorrador, {
         tipo: v("trTipo"), origen: v("trOrigen"), destino: v("trDestino"), referencia: v("trReferencia").trim(),
-        entrega: v("trEntrega").trim(), reviso: v("trReviso").trim(), cajas: v("trCajas"), bolsas: v("trBolsas"),
+        entrega: v("trEntrega").trim(), cajas: v("trCajas"), bolsas: v("trBolsas"),
         notas: v("trNotas").trim()
     });
     trGuardarBorrador();
@@ -183,7 +183,7 @@ function trPintarCaptura() {
     const set = (id, val) => { document.getElementById(id).value = val ?? ""; };
     document.getElementById("trTipo").innerHTML = TR_TIPOS.map(t => `<option>${t}</option>`).join("");
     set("trTipo", b.tipo); set("trOrigen", b.origen); set("trDestino", b.destino); set("trReferencia", b.referencia);
-    set("trEntrega", b.entrega); set("trReviso", b.reviso); set("trCajas", b.cajas); set("trBolsas", b.bolsas);
+    set("trEntrega", b.entrega); set("trCajas", b.cajas); set("trBolsas", b.bolsas);
     set("trNotas", b.notas);
     trPintarLineas();
 }
@@ -370,7 +370,7 @@ async function trGuardar() {
     try {
         const datos = JSON.stringify({
             clienteId: b.clienteId, tipo: b.tipo, origen: b.origen, destino: b.destino, referencia: b.referencia,
-            entrega: b.entrega, reviso: b.reviso, cajas: b.cajas === "" ? null : Number(b.cajas),
+            entrega: b.entrega, cajas: b.cajas === "" ? null : Number(b.cajas),
             bolsas: b.bolsas === "" ? null : Number(b.bolsas), notas: b.notas,
             lineas: b.lineas.map(l => ({ articulo: l.articulo, cantidad: Number(l.cantidad), fardos: l.fardos, obs: l.obs }))
         });
@@ -424,7 +424,7 @@ async function trCargarLista() {
                 <div><b>${trEsc(t.DOCUMENTO_INV)}</b> · ${trEsc(t.TIPO || "")} <span class="tr-gris">${trFecha(t.FECHA_CREA)}</span></div>
                 <div>${trEsc(t.ORIGEN_NOMBRE)} → ${trEsc(t.DESTINO_NOMBRE)}</div>
                 <div class="tr-gris">${t.LINEAS} artículo(s), ${trNum(t.PIEZAS)} pcs · ${trEsc(t.USUARIO)}${recibido ? " · recibió " + trEsc(t.RECIBE) : ""}</div>
-                <div>${estado} ${erp}</div></div>`;
+                <div>${t.FECHA_REVISA ? `<span class="tr-badge tr-ok">Revisado</span>` : `<span class="tr-badge tr-gris2">Sin revisar</span>`} ${estado} ${erp}</div></div>`;
         }).join("");
     } catch (e) {
         cont.innerHTML = `<p class="tr-error">No se pudo cargar la lista: ${trEsc(e.message)}</p>`;
@@ -455,15 +455,30 @@ function trPintarDetalle() {
         <div class="tr-datos">
             <div><span>Salida:</span> ${trEsc(t.ORIGEN_NOMBRE)}</div>
             <div><span>Destino:</span> ${trEsc(t.DESTINO_NOMBRE)}</div>
-            <div><span>Fecha:</span> ${trFecha(t.FECHA_CREA)}</div>
-            <div><span>Elaboró:</span> ${trEsc(t.USUARIO_NOMBRE || t.USUARIO)}</div>
-            ${t.ENTREGA ? `<div><span>Entrega:</span> ${trEsc(t.ENTREGA)}</div>` : ""}
-            ${t.REVISO ? `<div><span>Revisó:</span> ${trEsc(t.REVISO)}</div>` : ""}
             ${t.TOTAL_CAJAS != null ? `<div><span>Cajas:</span> ${t.TOTAL_CAJAS}</div>` : ""}
             ${t.TOTAL_BOLSAS != null ? `<div><span>Bolsas:</span> ${t.TOTAL_BOLSAS}</div>` : ""}
             <div><span>ERP:</span> ${t.APLICADO === "S" ? "Aplicado" : t.APLICADO === "N" ? "Sin aplicar" : "Borrado en ERP"}</div>
             <div class="tr-ancho"><span>Referencia:</span> ${trEsc(t.REFERENCIA)}</div>
             ${t.NOTAS ? `<div class="tr-ancho"><span>Notas:</span> ${trEsc(t.NOTAS)}</div>` : ""}
+        </div>
+        <div class="tr-eventos">
+            <div class="tr-evento tr-hecho">✔ <b>Elaborado</b> · ${trFecha(t.FECHA_CREA)}<br>
+                ${trEsc(t.USUARIO_NOMBRE || t.USUARIO)} ${t.USUARIO ? `<span class="tr-gris">(usuario ${trEsc(t.USUARIO)})</span>` : ""}
+                ${t.ENTREGA ? `<br>Entrega: ${trEsc(t.ENTREGA)}` : ""}</div>
+            ${t.FECHA_REVISA
+                ? `<div class="tr-evento tr-hecho">✔ <b>Revisado</b> · ${trFecha(t.FECHA_REVISA)}<br>
+                    ${trEsc(t.REVISO)} ${t.USUARIO_REVISA ? `<span class="tr-gris">(usuario ${trEsc(t.USUARIO_REVISA)})</span>` : ""}
+                    ${t.NOTAS_REVISA ? `<br>${trEsc(t.NOTAS_REVISA)}` : ""}</div>`
+                : `<div class="tr-evento">○ <b>Revisado</b> · pendiente
+                    <label for="trRevisa">Quién revisa</label>
+                    <input type="text" id="trRevisa" maxlength="80" list="trUsuariosLista" autocomplete="off" value="${trEsc(trUsuarioLogin())}">
+                    <label for="trNotasRevisa">Notas (opcional)</label>
+                    <input type="text" id="trNotasRevisa" maxlength="400">
+                    <button type="button" id="trBtnRevisar" class="tr-btn-principal">🔍 Marcar revisado</button></div>`}
+            ${recibido
+                ? `<div class="tr-evento tr-hecho">✔ <b>Recibido</b> · ${trFecha(t.FECHA_RECIBE)}<br>
+                    ${trEsc(t.RECIBE)} ${t.USUARIO_RECIBE ? `<span class="tr-gris">(usuario ${trEsc(t.USUARIO_RECIBE)})</span>` : ""}</div>`
+                : `<div class="tr-evento">○ <b>Recibido</b> · pendiente</div>`}
         </div>
         <table class="tr-tabla"><thead><tr><th>#</th><th>Artículo</th><th>Fardos</th><th>Pcs</th>${hayRec ? "<th>Recib.</th>" : ""}</tr></thead><tbody>
         ${lineas.map((l, i) => {
@@ -477,7 +492,7 @@ function trPintarDetalle() {
         }).join("")}
         </tbody><tfoot><tr><td></td><td>${lineas.length} artículo(s)</td><td></td><td class="tr-num"><b>${trNum(total)}</b></td>${hayRec ? "<td></td>" : ""}</tr></tfoot></table>
         ${recibido ? `<div class="tr-recibido">
-            <div><b>Recibido por:</b> ${trEsc(t.RECIBE)} · ${trFecha(t.FECHA_RECIBE)}</div>
+            <div><b>Firma de recibido:</b> ${trEsc(t.RECIBE)}</div>
             ${t.NOTAS_RECIBE ? `<div>${trEsc(t.NOTAS_RECIBE)}</div>` : ""}
             ${t.FIRMA ? `<img src="${trEsc(t.FIRMA)}" alt="Firma" class="tr-firma-img">` : ""}</div>`
           : `<button type="button" class="tr-btn-principal" id="trBtnRecibir">✍️ Recibir y firmar</button>`}
@@ -487,6 +502,25 @@ function trPintarDetalle() {
             <button type="button" data-imp="ticket">🧾 Ticket 80mm</button>
             <button type="button" id="trBtnWhatsapp">📲 WhatsApp</button>
         </div>`;
+}
+
+// ---------------------------------------------------------------- revisar
+async function trMarcarRevisado() {
+    if (trGuardando) return;
+    const reviso = document.getElementById("trRevisa").value.trim();
+    if (!reviso) { mostrarToast("Escriba quién revisa", "advertencia"); document.getElementById("trRevisa").focus(); return; }
+    if (!confirm(`Marcar ${trDetalleActual.enc.DOCUMENTO_INV} como revisado por ${reviso}?`)) return;
+    trGuardando = true;
+    const doc = trDetalleActual.enc.DOCUMENTO_INV;
+    try {
+        await trApi("REVISAR", { documento: doc, datos: JSON.stringify({ reviso, notas: document.getElementById("trNotasRevisa").value.trim() }) });
+        mostrarToast("Revisado guardado", "exito");
+    } catch (e) {
+        if (!/ya fue revisado/i.test(e.message)) { alert("No se pudo marcar revisado.\n\nDetalle: " + e.message); return; }
+    } finally {
+        trGuardando = false;
+    }
+    await trAbrirDetalle(doc);
 }
 
 // ---------------------------------------------------------------- recibir
@@ -502,7 +536,7 @@ function trAbrirRecibir() {
             <td class="tr-num">${trNum(l.CANTIDAD)}</td>
             <td><input type="number" class="tr-rec-cant" data-linea="${l.LINEA}" data-envia="${l.CANTIDAD}" value="${trNum(l.CANTIDAD)}" min="0" step="1" inputmode="numeric"></td></tr>`).join("") +
         `</tbody></table>`;
-    document.getElementById("trRecibe").value = "";
+    document.getElementById("trRecibe").value = trUsuarioLogin();
     document.getElementById("trNotasRecibe").value = "";
     trFirma.limpiar();
     setTimeout(() => trFirma.ajustar(), 50);
@@ -617,7 +651,7 @@ function trHtmlComprobante(formato) {
         </style></head><body>
             <h1>FUNNY TOYS</h1><div class="c"><b>${titulo}</b><br>${trEsc(t.DOCUMENTO_INV)}<br>${trFecha(t.FECHA_CREA)}</div><hr>
             <div><b>Salida:</b> ${trEsc(t.ORIGEN_NOMBRE)}</div><div><b>Destino:</b> ${trEsc(t.DESTINO_NOMBRE)}</div>
-            ${t.ENTREGA ? `<div><b>Entrega:</b> ${trEsc(t.ENTREGA)}</div>` : ""}${t.REVISO ? `<div><b>Revisó:</b> ${trEsc(t.REVISO)}</div>` : ""}
+            <div><b>Elaboró:</b> ${trEsc(t.USUARIO_NOMBRE || t.USUARIO)} ${trFecha(t.FECHA_CREA)}</div>${t.ENTREGA ? `<div><b>Entrega:</b> ${trEsc(t.ENTREGA)}</div>` : ""}${t.FECHA_REVISA ? `<div><b>Revisó:</b> ${trEsc(t.REVISO)} ${trFecha(t.FECHA_REVISA)}</div>` : ""}
             <hr><table><tr><td><b>Artículo</b></td><td class="n"><b>Pcs</b></td>${hayRec ? '<td class="n"><b>Rec</b></td>' : ""}</tr>
             ${lineas.map(l => `<tr><td>${trEsc(l.ITEM || l.ARTICULO)} ${trEsc(l.DESCRIPCION)}${l.FARDOS ? ` (${trEsc(l.FARDOS)} fdo)` : ""}
                 ${l.OBSERVACION ? `<div class="o">${trEsc(l.OBSERVACION)}</div>` : ""}${l.OBS_RECIBE ? `<div class="o">Rec: ${trEsc(l.OBS_RECIBE)}</div>` : ""}</td>
@@ -652,7 +686,7 @@ function trHtmlComprobante(formato) {
             <div class="doc"><b>${trEsc(t.DOCUMENTO_INV)}</b><br>${trFecha(t.FECHA_CREA)}</div></div>
         <div class="datos">
             <div><b>Salida:</b> ${trEsc(t.ORIGEN_NOMBRE)}</div><div><b>Destino:</b> ${trEsc(t.DESTINO_NOMBRE)}</div>
-            <div><b>Elaboró:</b> ${trEsc(t.USUARIO_NOMBRE || t.USUARIO)}</div><div><b>Referencia:</b> ${trEsc(t.REFERENCIA)}</div>
+            <div><b>Elaboró:</b> ${trEsc(t.USUARIO_NOMBRE || t.USUARIO)} · ${trFecha(t.FECHA_CREA)}</div><div><b>Referencia:</b> ${trEsc(t.REFERENCIA)}</div>
             ${t.NOTAS ? `<div style="grid-column: span 2"><b>Notas:</b> ${trEsc(t.NOTAS)}</div>` : ""}
         </div>
         <table><thead><tr><th>#</th><th>Item</th><th>Código de barra</th><th>Descripción</th><th>Fardos</th><th>Pcs</th>${hayRec ? "<th>Recibido</th>" : ""}<th>Observación</th></tr></thead><tbody>
@@ -662,9 +696,9 @@ function trHtmlComprobante(formato) {
         </tbody><tfoot><tr><td colspan="5">${lineas.length} artículo(s)${t.TOTAL_CAJAS != null ? ` · Cajas: ${t.TOTAL_CAJAS}` : ""}${t.TOTAL_BOLSAS != null ? ` · Bolsas: ${t.TOTAL_BOLSAS}` : ""}</td>
             <td class="n">${trNum(total)}</td>${hayRec ? `<td class="n">${trNum(lineas.reduce((s, l) => s + Number(l.CANT_RECIBIDA || 0), 0))}</td>` : ""}<td></td></tr></tfoot></table>
         <div class="firmas">
-            <div><div class="linea">Entrega: ${trEsc(t.ENTREGA)}</div></div>
+            <div><div class="linea">Entrega: ${trEsc(t.ENTREGA)}<br>${trFecha(t.FECHA_CREA)}</div></div>
             <div>${firma}<div class="linea">Recibe: ${trEsc(t.RECIBE)}${t.FECHA_RECIBE ? `<br>${trFecha(t.FECHA_RECIBE)}` : ""}</div></div>
-            <div><div class="linea">Revisó: ${trEsc(t.REVISO)}</div></div>
+            <div><div class="linea">Revisó: ${trEsc(t.REVISO)}${t.FECHA_REVISA ? `<br>${trFecha(t.FECHA_REVISA)}` : ""}</div></div>
         </div>
         ${t.NOTAS_RECIBE ? `<div class="pie"><b>Notas de recibido:</b> ${trEsc(t.NOTAS_RECIBE)}</div>` : ""}
     </body></html>`;
@@ -704,7 +738,7 @@ async function trImagenComprobante() {
     };
     const colPcs = W - M - (hayRec ? 150 : 70), colRec = W - M - 70, anchoDesc = colPcs - M - 12;
     // Calcular alto
-    let alto = 230 + (t.ENTREGA ? 26 : 0) + (t.REVISO ? 26 : 0) + 60;
+    let alto = 256 + (t.ENTREGA ? 26 : 0) + (t.FECHA_REVISA ? 26 : 0) + 60;
     const bloques = lineas.map(l => {
         const t1 = partir(`${l.ITEM || l.ARTICULO} ${l.DESCRIPCION || ""}${l.FARDOS ? ` (${l.FARDOS} fdo)` : ""}`, anchoDesc, "20px Arial");
         const t2 = [l.OBSERVACION, l.OBS_RECIBE ? "Recibe: " + l.OBS_RECIBE : ""].filter(Boolean).flatMap(o => partir(o, anchoDesc, "italic 17px Arial"));
@@ -724,7 +758,8 @@ async function trImagenComprobante() {
     const dato = (et, val) => { x.font = "bold 20px Arial"; x.fillText(et, M, y); const w = x.measureText(et + " ").width; x.font = "20px Arial"; x.fillText(val || "", M + w, y); y += 26; };
     dato("Salida:", t.ORIGEN_NOMBRE); dato("Destino:", t.DESTINO_NOMBRE);
     if (t.ENTREGA) dato("Entrega:", t.ENTREGA);
-    if (t.REVISO) dato("Revisó:", t.REVISO);
+    dato("Elaboró:", `${t.USUARIO_NOMBRE || t.USUARIO} ${trFecha(t.FECHA_CREA)}`);
+    if (t.FECHA_REVISA) dato("Revisó:", `${t.REVISO} ${trFecha(t.FECHA_REVISA)}`);
     y += 6; x.fillRect(M, y, W - 2 * M, 2); y += 10;
     x.font = "bold 20px Arial"; x.fillText("Artículo", M, y);
     x.textAlign = "right"; x.fillText("Pcs", colPcs + 60, y); if (hayRec) x.fillText("Rec.", colRec + 60, y); x.textAlign = "left";
@@ -803,7 +838,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("trCodigo").addEventListener("input", () => { trProductoSel = null; document.getElementById("trProducto").textContent = ""; trActualizarFardos(); });
     document.getElementById("trCantidad").addEventListener("input", trActualizarFardos);
     document.getElementById("trCantidad").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); trAgregarLinea(); } });
-    ["trTipo", "trOrigen", "trDestino", "trReferencia", "trEntrega", "trReviso", "trCajas", "trBolsas", "trNotas"].forEach(id =>
+    ["trTipo", "trOrigen", "trDestino", "trReferencia", "trEntrega", "trCajas", "trBolsas", "trNotas"].forEach(id =>
         document.getElementById(id).addEventListener("change", trLeerEncabezado));
     document.getElementById("trOrigen").addEventListener("change", () => { if (trProductoSel) trMostrarExistencia(trProductoSel.ARTICULO); });
 
@@ -826,6 +861,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     document.getElementById("trDetalle").addEventListener("click", e => {
         if (e.target.closest("#trBtnRecibir")) return trAbrirRecibir();
+        if (e.target.closest("#trBtnRevisar")) return trMarcarRevisado();
         if (e.target.closest("#trBtnWhatsapp")) return trCompartirWhatsapp();
         const imp = e.target.closest("[data-imp]");
         if (imp) trImprimir(imp.dataset.imp);

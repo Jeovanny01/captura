@@ -1136,3 +1136,7 @@ select, input {
 #traslados .tr-firma { width: 100%; max-width: 520px; display: block; border: 2px dashed #8a94a8; border-radius: 8px; background: #fff; touch-action: none; }
 #traslados .tr-acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
 #traslados .tr-solo-lectura { background: #eef1f6; color: #223; font-weight: bold; }
+#traslados .tr-eventos { margin: 8px 0; }
+#traslados .tr-evento { border-left: 4px solid #c9cfdb; padding: 6px 8px; margin: 6px 0; background: #f7f9fc; font-size: 14px; }
+#traslados .tr-evento.tr-hecho { border-left-color: #1f8a4c; background: #f1fbf5; }
+#traslados .tr-evento input { width: 100%; box-sizing: border-box; }
