@@ -11,6 +11,7 @@ const TR_CLAVE_BORRADOR = () => `trasladoBorrador_${empresa}_${session.user || "
 const TR_CLAVE_PREF = () => `trasladoPref_${empresa}_${session.user || ""}`;
 
 let trBodegas = [];
+let trUsuarios = [];       // usuarios del login para sugerir Entrega / Revisó
 let trBorrador = null;      // traslado en captura (se guarda en el celular)
 let trProductoSel = null;   // artículo elegido para agregar
 let trDetalleActual = null; // { enc, lineas } del traslado abierto
@@ -89,7 +90,7 @@ function trMostrarVista(vista) {
 }
 
 async function trAbrir() {
-    await trCargarBodegas();
+    await Promise.all([trCargarBodegas(), trCargarUsuarios()]);
     trCargarBorrador();
     trPintarCaptura();
     if (!document.getElementById("trFI").value) {
@@ -127,16 +128,42 @@ async function trCargarBodegas() {
     filtro.value = vf;
 }
 
+// Usuarios del login: sugerencias para Entrega y Revisó, como "30 - DELMY"
+function trEtiquetaUsuario(u) { return u.NOMBRE && u.NOMBRE !== u.USUARIO ? `${u.USUARIO} - ${u.NOMBRE}` : u.USUARIO; }
+function trUsuarioLogin() {
+    const u = trUsuarios.find(x => String(x.USUARIO).toUpperCase() === String(session.user || "").toUpperCase());
+    return u ? trEtiquetaUsuario(u) : (session.user || "");
+}
+async function trCargarUsuarios() {
+    const clave = `trasladoUsuarios_${empresa}`;
+    if (!trUsuarios.length) {
+        try { trUsuarios = JSON.parse(localStorage.getItem(clave) || "[]"); } catch { trUsuarios = []; }
+    }
+    try {
+        const r = await trApi("USUARIOS");
+        if (r.data.length) { trUsuarios = r.data; localStorage.setItem(clave, JSON.stringify(trUsuarios)); }
+    } catch { /* solo son sugerencias */ }
+    document.getElementById("trUsuariosLista").innerHTML =
+        trUsuarios.map(u => `<option value="${trEsc(trEtiquetaUsuario(u))}"></option>`).join("");
+    // Entrega: el usuario que inició sesión, si está vacío
+    if (trBorrador && !trBorrador.entrega) {
+        trBorrador.entrega = trUsuarioLogin();
+        document.getElementById("trEntrega").value = trBorrador.entrega;
+        trGuardarBorrador();
+    }
+}
+
 // ---------------------------------------------------------------- borrador
 function trBorradorVacio() {
     const p = trPref();
     return { clienteId: trNuevoId(), tipo: p.tipo || "Traslado", origen: p.origen || "", destino: p.destino || "",
-             referencia: "", entrega: p.entrega || "", reviso: "", cajas: "", bolsas: "", notas: "", lineas: [] };
+             referencia: "", entrega: trUsuarioLogin(), reviso: "", cajas: "", bolsas: "", notas: "", lineas: [] };
 }
 function trCargarBorrador() {
     if (trBorrador) return;
     try { trBorrador = JSON.parse(localStorage.getItem(TR_CLAVE_BORRADOR()) || "null"); } catch { trBorrador = null; }
     if (!trBorrador) trBorrador = trBorradorVacio();
+    if (!trBorrador.entrega) trBorrador.entrega = trUsuarioLogin();
 }
 function trGuardarBorrador() {
     localStorage.setItem(TR_CLAVE_BORRADOR(), JSON.stringify(trBorrador));
@@ -336,7 +363,7 @@ async function trGuardar() {
     const piezas = b.lineas.reduce((s, l) => s + Number(l.cantidad || 0), 0);
     if (!confirm(`Guardar ${b.tipo.toLowerCase()}\nDe: ${trNombreBodega(b.origen)}\nPara: ${trNombreBodega(b.destino)}\n${b.lineas.length} artículo(s), ${trNum(piezas)} piezas.\n\nSe creará el documento TR en el ERP (sin aplicar).`)) return;
 
-    trGuardarPref({ tipo: b.tipo, origen: b.origen, destino: b.destino, entrega: b.entrega });
+    trGuardarPref({ tipo: b.tipo, origen: b.origen, destino: b.destino });
     trGuardando = true;
     const btn = document.getElementById("trBtnGuardar");
     btn.disabled = true; btn.textContent = "Guardando…";
