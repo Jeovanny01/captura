@@ -17,6 +17,7 @@ function showSection(sectionId) {
     document.getElementById(sectionId).style.display = 'block';
     // El listado de inventario (2+ MB) se descarga solo al abrirlo, no al iniciar ni tras cada guardado
     if (sectionId === 'registrosInv' && inventarioDesactualizado) fetchData2();
+    if (sectionId === 'traslados' && typeof trAbrir === 'function') trAbrir();
 }
 
 // Notificación breve no bloqueante, para reemplazar los alert() de validación/éxito
@@ -187,6 +188,8 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById("registrosInv1").style.display = "none";
   document.getElementById("cotizaciones1").style.display = "none";
   document.getElementById("das").style.display = "none";
+  // Traslados (traslados.js): solo FUNNY, administradores e inventarios
+  document.getElementById("traslados1").style.display = (empresa === "FUNNY" && (session.userRole === "1" || session.userRole === "3")) ? "block" : "none";
 
     if (session.userRole === "1" ) {
         document.getElementById("facturacion1").style.display = "block";

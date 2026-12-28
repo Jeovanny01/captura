@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Evolution </title>
-    <link rel="stylesheet" href="styles.css?v=20261227k">
+    <link rel="stylesheet" href="styles.css?v=20261228a">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
 
     <style>
@@ -167,6 +167,7 @@
                 <li><a onclick="showSection('datos')"> Productos</a></li>
                 <li id= "inventario1"><a onclick="showSection('inventario')"> Inventario</a></li>
                 <li id= "registrosInv1"><a onclick="showSection('registrosInv')"> Registros Inv.</a></li>
+                <li id= "traslados1" style="display:none;"><a onclick="showSection('traslados')"> Traslados</a></li>
                 <li><a onclick="showSection('ventas')">Pre-Venta</a></li>
                 <li id="cotizaciones1"><a onclick="showSection('cotizaciones')">Cotizaciones</a></li>
                 <li id="facturacion1"><a onclick="showSection('facturacion')"> Facturación</a></li>
@@ -681,6 +682,87 @@
             </form>
             <div id="misRegistrosInv" style="display:none;"></div>
         </section>
+
+        <!-- Traslados (traslados.js): crea el TR en el ERP sin aplicar, recepción con firma y comprobante -->
+        <section id="traslados" class="secciones">
+            <h2>Traslados</h2>
+            <div class="tr-tabs">
+                <button type="button" id="trTabNuevo" class="activo">➕ Nuevo</button>
+                <button type="button" id="trTabLista">📋 Traslados</button>
+            </div>
+
+            <div id="trVistaNuevo">
+                <div class="tr-grid">
+                    <div><label for="trTipo">Tipo</label><select id="trTipo"></select></div>
+                    <div><label for="trReferencia">Referencia (opcional)</label><input type="text" id="trReferencia" maxlength="150" placeholder="Se arma sola si la deja vacía"></div>
+                    <div><label for="trOrigen">Salida</label><select id="trOrigen"></select></div>
+                    <div><label for="trDestino">Destino</label><select id="trDestino"></select></div>
+                    <div><label for="trEntrega">Entrega</label><input type="text" id="trEntrega" maxlength="80"></div>
+                    <div><label for="trReviso">Revisó</label><input type="text" id="trReviso" maxlength="80"></div>
+                    <div><label for="trCajas">Total cajas</label><input type="number" id="trCajas" min="0" step="1" inputmode="numeric"></div>
+                    <div><label for="trBolsas">Total bolsas</label><input type="number" id="trBolsas" min="0" step="1" inputmode="numeric"></div>
+                    <div class="tr-ancho"><label for="trNotas">Notas</label><input type="text" id="trNotas" maxlength="400"></div>
+                </div>
+
+                <div class="tr-articulo">
+                    <div id="trReader" style="width:100%;"></div>
+                    <label for="trCodigo">Código, item o nombre</label>
+                    <input type="text" id="trCodigo" inputmode="text" autocomplete="off">
+                    <div class="tr-botones">
+                        <button type="button" id="trBtnScan" class="btn-scan-iniciar">📷 Escaneo</button>
+                        <button type="button" id="trBtnStop" class="btn-scan-detener" disabled>⏹ Detener</button>
+                        <button type="button" id="trBtnBuscar">🔍 Buscar</button>
+                    </div>
+                    <div id="trResultados"></div>
+                    <div id="trProducto" class="tr-producto"></div>
+                    <div id="trExistencia" class="tr-gris"></div>
+                    <div class="tr-grid">
+                        <div><label for="trCantidad">Piezas</label><input type="number" id="trCantidad" min="0" step="1" inputmode="numeric"></div>
+                        <div><label for="trFardos">Fardos</label><input type="text" id="trFardos" maxlength="20" inputmode="decimal"></div>
+                        <div class="tr-ancho"><label for="trObs">Observación</label><input type="text" id="trObs" maxlength="200"></div>
+                    </div>
+                    <button type="button" id="trBtnAgregar" class="tr-btn-principal">➕ Agregar</button>
+                </div>
+
+                <div id="trLineas"></div>
+                <div class="tr-botones">
+                    <button type="button" id="trBtnGuardar" class="tr-btn-principal" disabled>💾 Guardar traslado</button>
+                    <button type="button" id="trBtnDescartar" class="tr-btn-sec">🗑 Borrar captura</button>
+                </div>
+            </div>
+
+            <div id="trVistaLista" style="display:none;">
+                <div class="tr-grid">
+                    <div><label for="trFI">Desde</label><input type="date" id="trFI"></div>
+                    <div><label for="trFF">Hasta</label><input type="date" id="trFF"></div>
+                    <div class="tr-ancho"><label for="trFiltroBodega">Bodega</label><select id="trFiltroBodega"></select></div>
+                </div>
+                <button type="button" id="trBtnFiltrar">🔄 Consultar</button>
+                <div id="trListado"></div>
+            </div>
+
+            <div id="trVistaDetalle" style="display:none;">
+                <button type="button" id="trBtnVolverLista" class="tr-btn-sec">← Lista</button>
+                <div id="trDetalle"></div>
+            </div>
+
+            <div id="trVistaRecibir" style="display:none;">
+                <button type="button" id="trBtnVolverDetalle" class="tr-btn-sec">← Volver</button>
+                <h3 id="trRecibirTitulo"></h3>
+                <p class="tr-gris">Revise cada artículo. Si llegó otra cantidad, cámbiela y anote la observación.</p>
+                <div id="trRecibirLineas"></div>
+                <label for="trRecibe">Nombre de quien recibe</label>
+                <input type="text" id="trRecibe" maxlength="80">
+                <label for="trNotasRecibe">Notas (opcional)</label>
+                <input type="text" id="trNotasRecibe" maxlength="400">
+                <label>Firma con el dedo</label>
+                <canvas id="trFirma" class="tr-firma"></canvas>
+                <div class="tr-botones">
+                    <button type="button" id="trBtnLimpiarFirma" class="tr-btn-sec">↺ Borrar firma</button>
+                    <button type="button" id="trBtnConfirmarRec" class="tr-btn-principal">✅ Confirmar recibido</button>
+                </div>
+            </div>
+        </section>
     
         <section id="ventas" class="secciones">
             <h2 id="tituloPedido">Pedido de Cliente 1</h2>
@@ -960,19 +1042,20 @@
 
 
  <!-- <script src="cargarSucursales.js"></script> Tu archivo de scripts principal, si existe -->
- <script src="script.js?v=20261227k"></script> 
-  <script src="datos.js?v=20261227k"></script>  
- <script src="acciones.js?v=20261227k"></script> 
- <script src="datosPedido.js?v=20261227k"></script> 
+ <script src="script.js?v=20261228a"></script> 
+  <script src="datos.js?v=20261228a"></script>  
+ <script src="acciones.js?v=20261228a"></script> 
+ <script src="datosPedido.js?v=20261228a"></script>
+<script src="traslados.js?v=20261228a"></script>
 
  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="./lib/html5-qrcode/html5-qrcode.min.js"></script>
-<script type="module" src="cam.js?v=20261227k"></script>
-<script type="module" src="cam2.js?v=20261227k"></script>
-<script type="module" src="cam3.js?v=20261227k"></script>
-<script type="module" src="cam6.js?v=20261227k"></script>
-<script type="module" src="cam7.js?v=20261227k"></script>
-<script type="module" src="cam8.js?v=20261227k"></script>
+<script type="module" src="cam.js?v=20261228a"></script>
+<script type="module" src="cam2.js?v=20261228a"></script>
+<script type="module" src="cam3.js?v=20261228a"></script>
+<script type="module" src="cam6.js?v=20261228a"></script>
+<script type="module" src="cam7.js?v=20261228a"></script>
+<script type="module" src="cam8.js?v=20261228a"></script>
 <!-- PDF.js -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
 <script>

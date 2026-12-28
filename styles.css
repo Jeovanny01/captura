@@ -1091,3 +1091,47 @@ select, input {
 #misRegistrosInv tr.mr-fila-pend td { background: #fff8ef; }
 #misRegistrosInv .mr-acciones { display: flex; gap: 6px; align-items: center; margin-top: 4px; flex-wrap: nowrap; }
 #misRegistrosInv .mr-acciones .mr-reintentar, #misRegistrosInv .mr-acciones .mr-quitar { margin-top: 0; }
+
+/* ---------------- Traslados (traslados.js) ---------------- */
+#traslados .tr-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+#traslados .tr-tabs button { flex: 1; background: #e6e9f0; color: #223; border: 1px solid #c9cfdb; }
+#traslados .tr-tabs button.activo { background: #2f5aa8; color: #fff; border-color: #2f5aa8; }
+#traslados .tr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+#traslados .tr-grid > div { min-width: 0; }
+#traslados .tr-grid input, #traslados .tr-grid select { width: 100%; box-sizing: border-box; }
+#traslados .tr-ancho { grid-column: 1 / -1; }
+#traslados .tr-articulo { border: 1px solid #c9cfdb; border-radius: 8px; padding: 8px; margin: 10px 0; background: #f7f9fc; }
+#traslados .tr-articulo > input { width: 100%; box-sizing: border-box; }
+#traslados .tr-botones { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+#traslados .tr-producto { font-size: 15px; margin: 6px 0 2px; }
+#traslados .tr-gris { color: #667; font-size: 13px; }
+#traslados .tr-btn-principal { background: #1f8a4c; color: #fff; font-weight: bold; }
+#traslados .tr-btn-principal:disabled { background: #9bb8a7; }
+#traslados .tr-btn-sec { background: #e6e9f0; color: #223; }
+#traslados #trResultados { max-height: 260px; overflow-y: auto; }
+#traslados .tr-resultado { padding: 7px 6px; border-bottom: 1px solid #dde; cursor: pointer; background: #fff; }
+#traslados .tr-resultado:active { background: #dfe8ff; }
+#traslados .tr-tabla { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; }
+#traslados .tr-tabla th, #traslados .tr-tabla td { border-bottom: 1px solid #dde; padding: 4px 3px; text-align: left; vertical-align: top; }
+#traslados .tr-tabla .tr-num { text-align: right; white-space: nowrap; }
+#traslados .tr-tabla input { width: 100%; box-sizing: border-box; padding: 4px; font-size: 14px; }
+#traslados .tr-tabla .tr-rec-cant { width: 70px; text-align: right; }
+#traslados .tr-tabla .tr-rec-obs { margin-top: 4px; font-size: 12px; }
+#traslados .tr-obs { font-style: italic; color: #555; font-size: 12px; }
+#traslados .tr-fila-dif td { background: #fff1f0; }
+#traslados .tr-quitar { background: #c0392b; color: #fff; padding: 2px 8px; }
+#traslados .tr-vacio { color: #667; font-style: italic; }
+#traslados .tr-error { color: #c0392b; }
+#traslados .tr-card { border: 1px solid #c9cfdb; border-radius: 8px; padding: 8px; margin: 8px 0; background: #fff; cursor: pointer; line-height: 1.5; }
+#traslados .tr-card:active { background: #eef3ff; }
+#traslados .tr-badge { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 10px; margin-right: 4px; }
+#traslados .tr-ok { background: #d8f3e2; color: #146c3a; }
+#traslados .tr-pend { background: #fff1cc; color: #8a5a00; }
+#traslados .tr-dif { background: #ffe0dd; color: #a12a1e; }
+#traslados .tr-gris2 { background: #e6e9f0; color: #445; }
+#traslados .tr-datos { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; font-size: 14px; margin-bottom: 6px; }
+#traslados .tr-datos span { font-weight: bold; }
+#traslados .tr-recibido { border: 1px solid #9fd3b3; background: #f1fbf5; border-radius: 8px; padding: 8px; margin: 8px 0; }
+#traslados .tr-firma-img { max-width: 260px; width: 100%; display: block; margin-top: 6px; border: 1px solid #ddd; background: #fff; }
+#traslados .tr-firma { width: 100%; max-width: 520px; display: block; border: 2px dashed #8a94a8; border-radius: 8px; background: #fff; touch-action: none; }
+#traslados .tr-acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }

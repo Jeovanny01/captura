@@ -1,0 +1,795 @@
+// =====================================================================
+// Módulo de traslados (FUNNY)
+// - Captura: crea el documento TR en el ERP SIN aplicar (se aplica en el ERP).
+// - Recepción: quien recibe revisa cantidades, escribe su nombre y firma con el dedo.
+// - Comprobante: imprimir carta / media carta / ticket 80 mm, o compartir por WhatsApp.
+// Usa: url, bd, empresa, session, productos, mostrarToast, confirmarAccion (datos.js / acciones.js)
+// =====================================================================
+
+const TR_TIPOS = ["Traslado", "Producto nuevo", "Listas"];
+const TR_CLAVE_BORRADOR = () => `trasladoBorrador_${empresa}_${session.user || ""}`;
+const TR_CLAVE_PREF = () => `trasladoPref_${empresa}_${session.user || ""}`;
+
+let trBodegas = [];
+let trBorrador = null;      // traslado en captura (se guarda en el celular)
+let trProductoSel = null;   // artículo elegido para agregar
+let trDetalleActual = null; // { enc, lineas } del traslado abierto
+let trGuardando = false;
+let trScanner = null;
+let trScanActivo = false;
+
+// ---------------------------------------------------------------- util
+function trEsc(v) {
+    return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function trNum(v) {
+    const n = Number(v);
+    if (!isFinite(n)) return "";
+    return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
+}
+function trFecha(txt) { // "2026-12-28 07:23:41" -> "28/12/2026 07:23"
+    if (!txt) return "";
+    const m = String(txt).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+    return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : String(txt);
+}
+function trHoyISO(diasAtras = 0) {
+    const d = new Date(Date.now() - diasAtras * 86400000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function trNuevoId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return "tr-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10);
+}
+function trNombreBodega(cod) {
+    const b = trBodegas.find(x => x.BODEGA === cod);
+    return b ? b.NOMBRE : (cod || "");
+}
+function trPref() { try { return JSON.parse(localStorage.getItem(TR_CLAVE_PREF()) || "{}"); } catch { return {}; } }
+function trGuardarPref(p) { localStorage.setItem(TR_CLAVE_PREF(), JSON.stringify({ ...trPref(), ...p })); }
+
+// Llamada a la API: devuelve { data, lineas } o lanza Error con el mensaje del servidor
+async function trApi(accion, params = {}) {
+    let resp;
+    try {
+        resp = await fetch(url + "traslado", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ accion, bd, empresa, usuario: session.user || "", ...params })
+        });
+    } catch (e) {
+        const err = new Error("Sin conexión con el servidor (" + e.message + ")");
+        err.sinRespuesta = true;
+        throw err;
+    }
+    if (!resp.ok) {
+        const err = new Error("Error del servidor: " + resp.status);
+        err.sinRespuesta = resp.status >= 500;
+        throw err;
+    }
+    const r = await resp.json();
+    if (!r.success) {
+        const msg = Array.isArray(r.data) && r.data[0] && r.data[0].ErrorMessage ? r.data[0].ErrorMessage
+                  : (typeof r.data === "string" ? r.data : "Error desconocido");
+        throw new Error(msg);
+    }
+    return { data: r.data || [], lineas: r.lineas || [] };
+}
+
+// ---------------------------------------------------------------- inicio
+function trMostrarVista(vista) {
+    ["trVistaNuevo", "trVistaLista", "trVistaDetalle", "trVistaRecibir"].forEach(id => {
+        document.getElementById(id).style.display = id === vista ? "block" : "none";
+    });
+    document.getElementById("trTabNuevo").classList.toggle("activo", vista === "trVistaNuevo");
+    document.getElementById("trTabLista").classList.toggle("activo", vista !== "trVistaNuevo");
+    if (vista !== "trVistaNuevo") trDetenerScan();
+    window.scrollTo(0, 0);
+}
+
+async function trAbrir() {
+    await trCargarBodegas();
+    trCargarBorrador();
+    trPintarCaptura();
+    if (!document.getElementById("trFI").value) {
+        document.getElementById("trFI").value = trHoyISO(7);
+        document.getElementById("trFF").value = trHoyISO(0);
+    }
+}
+
+async function trCargarBodegas() {
+    const clave = `trasladoBodegas_${empresa}`;
+    if (!trBodegas.length) {
+        try { trBodegas = JSON.parse(localStorage.getItem(clave) || "[]"); } catch { trBodegas = []; }
+    }
+    try {
+        const r = await trApi("BODEGAS");
+        if (r.data.length) {
+            trBodegas = r.data;
+            localStorage.setItem(clave, JSON.stringify(trBodegas));
+        }
+    } catch (e) {
+        if (!trBodegas.length) mostrarToast("No se pudieron cargar las bodegas: " + e.message, "advertencia");
+    }
+    const opciones = '<option value="">-- Seleccione --</option>' +
+        trBodegas.map(b => `<option value="${trEsc(b.BODEGA)}">${trEsc(b.BODEGA)} - ${trEsc(b.NOMBRE)}</option>`).join("");
+    ["trOrigen", "trDestino"].forEach(id => {
+        const sel = document.getElementById(id);
+        const valor = sel.value;
+        sel.innerHTML = opciones;
+        sel.value = valor;
+    });
+    const filtro = document.getElementById("trFiltroBodega");
+    const vf = filtro.value;
+    filtro.innerHTML = '<option value="">Todas las bodegas</option>' +
+        trBodegas.map(b => `<option value="${trEsc(b.BODEGA)}">${trEsc(b.NOMBRE)}</option>`).join("");
+    filtro.value = vf;
+}
+
+// ---------------------------------------------------------------- borrador
+function trBorradorVacio() {
+    const p = trPref();
+    return { clienteId: trNuevoId(), tipo: p.tipo || "Traslado", origen: p.origen || "", destino: p.destino || "",
+             referencia: "", entrega: p.entrega || "", reviso: "", cajas: "", bolsas: "", notas: "", lineas: [] };
+}
+function trCargarBorrador() {
+    if (trBorrador) return;
+    try { trBorrador = JSON.parse(localStorage.getItem(TR_CLAVE_BORRADOR()) || "null"); } catch { trBorrador = null; }
+    if (!trBorrador) trBorrador = trBorradorVacio();
+}
+function trGuardarBorrador() {
+    localStorage.setItem(TR_CLAVE_BORRADOR(), JSON.stringify(trBorrador));
+}
+function trLeerEncabezado() {
+    const v = id => document.getElementById(id).value;
+    Object.assign(trBorrador, {
+        tipo: v("trTipo"), origen: v("trOrigen"), destino: v("trDestino"), referencia: v("trReferencia").trim(),
+        entrega: v("trEntrega").trim(), reviso: v("trReviso").trim(), cajas: v("trCajas"), bolsas: v("trBolsas"),
+        notas: v("trNotas").trim()
+    });
+    trGuardarBorrador();
+}
+
+function trPintarCaptura() {
+    const b = trBorrador;
+    const set = (id, val) => { document.getElementById(id).value = val ?? ""; };
+    document.getElementById("trTipo").innerHTML = TR_TIPOS.map(t => `<option>${t}</option>`).join("");
+    set("trTipo", b.tipo); set("trOrigen", b.origen); set("trDestino", b.destino); set("trReferencia", b.referencia);
+    set("trEntrega", b.entrega); set("trReviso", b.reviso); set("trCajas", b.cajas); set("trBolsas", b.bolsas);
+    set("trNotas", b.notas);
+    trPintarLineas();
+}
+
+function trPintarLineas() {
+    const cont = document.getElementById("trLineas");
+    const lineas = trBorrador.lineas;
+    if (!lineas.length) {
+        cont.innerHTML = '<p class="tr-vacio">Aún no hay artículos. Escanee o busque un artículo y presione Agregar.</p>';
+    } else {
+        const total = lineas.reduce((s, l) => s + Number(l.cantidad || 0), 0);
+        cont.innerHTML = `<table class="tr-tabla"><thead><tr><th>#</th><th>Artículo</th><th>Fardos</th><th>Pcs</th><th></th></tr></thead><tbody>` +
+            lineas.map((l, i) => `<tr>
+                <td>${i + 1}</td>
+                <td><b>${trEsc(l.item || l.articulo)}</b> ${trEsc(l.descripcion)}${l.obs ? `<div class="tr-obs">${trEsc(l.obs)}</div>` : ""}</td>
+                <td>${trEsc(l.fardos)}</td>
+                <td class="tr-num">${trNum(l.cantidad)}</td>
+                <td><button type="button" class="tr-quitar" data-i="${i}" title="Quitar">✕</button></td></tr>`).join("") +
+            `</tbody><tfoot><tr><td></td><td>${lineas.length} artículo(s)</td><td></td><td class="tr-num"><b>${trNum(total)}</b></td><td></td></tr></tfoot></table>`;
+    }
+    document.getElementById("trBtnGuardar").disabled = !lineas.length || trGuardando;
+}
+
+// ---------------------------------------------------------------- artículo
+function trBuscarCodigo(codigo) {
+    const cod = (codigo || "").trim().toUpperCase();
+    if (!cod) return [];
+    const igual = v => String(v ?? "").trim().toUpperCase() === cod;
+    return productos.filter(p => igual(p.ARTICULO) || igual(p.ITEM));
+}
+function trElegirProducto(p) {
+    trProductoSel = p;
+    document.getElementById("trCodigo").value = p.ARTICULO;
+    document.getElementById("trProducto").innerHTML =
+        `<b>${trEsc(p.ITEM || "")}</b> ${trEsc(p.DESCRIPCION || "")} <span class="tr-gris">(${trEsc(p.ARTICULO)})</span>`;
+    document.getElementById("trResultados").innerHTML = "";
+    document.getElementById("trExistencia").textContent = "";
+    trMostrarExistencia(p.ARTICULO);
+    document.getElementById("trCantidad").focus();
+}
+async function trMostrarExistencia(articulo) {
+    const origen = document.getElementById("trOrigen").value;
+    if (!origen) return;
+    try {
+        const r = await trApi("EXISTENCIA", { articulo, bodega: origen });
+        if (trProductoSel && trProductoSel.ARTICULO === articulo) {
+            const ex = r.data[0] ? Number(r.data[0].CANT_DISPONIBLE) : 0;
+            document.getElementById("trExistencia").textContent = `Existencia en ${trNombreBodega(origen)}: ${trNum(ex)}`;
+        }
+    } catch { /* la existencia es solo informativa */ }
+}
+function trResolverCodigo(codigo) {
+    const lista = trBuscarCodigo(codigo);
+    if (lista.length === 1) { trElegirProducto(lista[0]); return true; }
+    if (lista.length > 1) { trPintarResultados(lista); return true; }
+    trProductoSel = null;
+    document.getElementById("trProducto").textContent = "";
+    mostrarToast("Código no existe en artículos: " + codigo, "advertencia");
+    return false;
+}
+function trBuscarNombre() {
+    const txt = document.getElementById("trCodigo").value.trim().toUpperCase();
+    if (txt.length < 2) { mostrarToast("Escriba al menos 2 letras o el código", "advertencia"); return; }
+    const exacto = trBuscarCodigo(txt);
+    if (exacto.length === 1) { trElegirProducto(exacto[0]); return; }
+    if (exacto.length > 1) { trPintarResultados(exacto); return; }
+    const palabras = txt.split(/\s+/);
+    const lista = productos.filter(p => {
+        const t = `${p.ARTICULO} ${p.ITEM} ${p.DESCRIPCION}`.toUpperCase();
+        return palabras.every(w => t.includes(w));
+    }).slice(0, 40);
+    if (!lista.length) { mostrarToast("No existe en artículos: " + txt, "advertencia"); return; }
+    trPintarResultados(lista);
+}
+function trPintarResultados(lista) {
+    window._trResultados = lista;
+    document.getElementById("trResultados").innerHTML = lista.map((p, i) =>
+        `<div class="tr-resultado" data-i="${i}"><b>${trEsc(p.ITEM || "")}</b> ${trEsc(p.DESCRIPCION || "")} <span class="tr-gris">${trEsc(p.ARTICULO)}</span></div>`).join("");
+}
+function trAgregarLinea() {
+    if (!trProductoSel) {
+        const cod = document.getElementById("trCodigo").value.trim();
+        if (!cod || !trResolverCodigo(cod) || !trProductoSel) return;
+    }
+    const cantidad = Number(document.getElementById("trCantidad").value);
+    if (!(cantidad > 0)) { mostrarToast("Escriba la cantidad (piezas)", "advertencia"); document.getElementById("trCantidad").focus(); return; }
+    const p = trProductoSel;
+    const repetida = trBorrador.lineas.findIndex(l => l.articulo === p.ARTICULO);
+    if (repetida >= 0 && !confirm(`${p.ITEM || p.ARTICULO} ya está en la línea ${repetida + 1}. ¿Agregarlo otra vez?`)) return;
+    trBorrador.lineas.push({
+        articulo: p.ARTICULO, item: p.ITEM || "", descripcion: p.DESCRIPCION || "",
+        cantidad, fardos: document.getElementById("trFardos").value.trim(), obs: document.getElementById("trObs").value.trim()
+    });
+    trGuardarBorrador();
+    trProductoSel = null;
+    ["trCodigo", "trCantidad", "trFardos", "trObs"].forEach(id => { document.getElementById(id).value = ""; });
+    document.getElementById("trProducto").textContent = "";
+    document.getElementById("trExistencia").textContent = "";
+    trPintarLineas();
+    mostrarToast("Agregado", "exito");
+}
+
+// ---------------------------------------------------------------- escáner
+function trIniciarScan() {
+    if (trScanActivo) return;
+    if (typeof prepararPitidoTr === "function") prepararPitidoTr();
+    trScanner = new Html5Qrcode("trReader");
+    const lado = Math.min(window.innerWidth * 0.6, window.innerHeight * 0.6);
+    const config = {
+        fps: 10, qrbox: { width: lado, height: lado * 0.67 },
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE, Html5QrcodeSupportedFormats.CODE_128,
+                           Html5QrcodeSupportedFormats.CODE_39, Html5QrcodeSupportedFormats.EAN_13]
+    };
+    let leido = false;
+    const alLeer = texto => {
+        if (leido) return;
+        leido = true;
+        pitidoTr();
+        trDetenerScan();
+        document.getElementById("trCodigo").value = texto.trim();
+        trResolverCodigo(texto.trim());
+    };
+    const listo = () => {
+        trScanActivo = true;
+        document.getElementById("trBtnScan").disabled = true;
+        document.getElementById("trBtnStop").disabled = false;
+    };
+    trScanner.start({ facingMode: { exact: "environment" } }, config, alLeer).then(listo).catch(() => {
+        Html5Qrcode.getCameras().then(devs => {
+            if (!devs || !devs.length) { alert("No se encontraron cámaras."); return; }
+            const atras = devs.find(d => d.label.toLowerCase().includes("back"));
+            trScanner.start((atras || devs[devs.length - 1]).id, config, alLeer).then(listo)
+                .catch(e => alert("No se pudo iniciar la cámara.\n\n" + e));
+        }).catch(e => alert("No se pudo acceder a la cámara.\n\n" + e));
+    });
+}
+function trDetenerScan() {
+    if (!trScanner || !trScanActivo) return;
+    trScanActivo = false;
+    trScanner.stop().then(() => trScanner.clear()).catch(() => {});
+    document.getElementById("trBtnScan").disabled = false;
+    document.getElementById("trBtnStop").disabled = true;
+}
+let trAudio;
+function prepararPitidoTr() {
+    try { trAudio = trAudio || new (window.AudioContext || window.webkitAudioContext)(); trAudio.resume(); } catch { }
+}
+function pitidoTr() {
+    if (!trAudio) return;
+    const o = trAudio.createOscillator(), g = trAudio.createGain();
+    o.frequency.value = 1000; o.connect(g); g.connect(trAudio.destination);
+    g.gain.setValueAtTime(1, trAudio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, trAudio.currentTime + 0.2);
+    o.start(); o.stop(trAudio.currentTime + 0.2);
+}
+
+// ---------------------------------------------------------------- guardar
+async function trGuardar() {
+    if (trGuardando) return;
+    trLeerEncabezado();
+    const b = trBorrador;
+    if (!b.origen || !b.destino) { mostrarToast("Seleccione bodega de salida y de destino", "advertencia"); return; }
+    if (b.origen === b.destino) { mostrarToast("La salida y el destino no pueden ser la misma bodega", "advertencia"); return; }
+    if (!b.lineas.length) { mostrarToast("Agregue al menos un artículo", "advertencia"); return; }
+    const piezas = b.lineas.reduce((s, l) => s + Number(l.cantidad || 0), 0);
+    if (!confirm(`Guardar ${b.tipo.toLowerCase()}\nDe: ${trNombreBodega(b.origen)}\nPara: ${trNombreBodega(b.destino)}\n${b.lineas.length} artículo(s), ${trNum(piezas)} piezas.\n\nSe creará el documento TR en el ERP (sin aplicar).`)) return;
+
+    trGuardarPref({ tipo: b.tipo, origen: b.origen, destino: b.destino, entrega: b.entrega });
+    trGuardando = true;
+    const btn = document.getElementById("trBtnGuardar");
+    btn.disabled = true; btn.textContent = "Guardando…";
+    try {
+        const datos = JSON.stringify({
+            clienteId: b.clienteId, tipo: b.tipo, origen: b.origen, destino: b.destino, referencia: b.referencia,
+            entrega: b.entrega, reviso: b.reviso, cajas: b.cajas === "" ? null : Number(b.cajas),
+            bolsas: b.bolsas === "" ? null : Number(b.bolsas), notas: b.notas,
+            lineas: b.lineas.map(l => ({ articulo: l.articulo, cantidad: Number(l.cantidad), fardos: l.fardos, obs: l.obs }))
+        });
+        const r = await trApi("CREAR", { datos });
+        const doc = r.data[0] && r.data[0].DOCUMENTO_INV;
+        // Guardado: limpiar la captura (el mismo clienteId evita duplicar si se reintenta)
+        trBorrador = trBorradorVacio();
+        trGuardarBorrador();
+        trPintarCaptura();
+        mostrarToast(`Traslado ${doc} guardado`, "exito");
+        await trAbrirDetalle(doc);
+    } catch (e) {
+        alert((e.sinRespuesta
+            ? "No se recibió respuesta del servidor. El traslado sigue en pantalla: presione Guardar otra vez (no se duplica)."
+            : "No se pudo guardar el traslado.") + "\n\nDetalle: " + e.message);
+    } finally {
+        trGuardando = false;
+        btn.textContent = "💾 Guardar traslado";
+        trPintarLineas();
+    }
+}
+
+async function trDescartar() {
+    if (!trBorrador.lineas.length && !trBorrador.referencia) { trBorrador = trBorradorVacio(); trPintarCaptura(); return; }
+    if (!confirm("¿Borrar la captura actual? Se perderán los artículos agregados.")) return;
+    trBorrador = trBorradorVacio();
+    trGuardarBorrador();
+    trPintarCaptura();
+}
+
+// ---------------------------------------------------------------- lista
+async function trCargarLista() {
+    trMostrarVista("trVistaLista");
+    const cont = document.getElementById("trListado");
+    cont.innerHTML = "<p>Cargando…</p>";
+    try {
+        const r = await trApi("LISTAR", {
+            fi: document.getElementById("trFI").value, ff: document.getElementById("trFF").value,
+            bodega: document.getElementById("trFiltroBodega").value
+        });
+        if (!r.data.length) { cont.innerHTML = '<p class="tr-vacio">No hay traslados en esas fechas.</p>'; return; }
+        cont.innerHTML = r.data.map(t => {
+            const recibido = t.ESTADO === "R";
+            const estado = recibido
+                ? (Number(t.DIFERENCIAS) > 0 ? `<span class="tr-badge tr-dif">Recibido con ${t.DIFERENCIAS} diferencia(s)</span>` : `<span class="tr-badge tr-ok">Recibido</span>`)
+                : `<span class="tr-badge tr-pend">Pendiente de recibir</span>`;
+            const erp = t.APLICADO === "S" ? `<span class="tr-badge tr-ok">Aplicado en ERP</span>`
+                      : t.APLICADO === "N" ? `<span class="tr-badge tr-gris2">Sin aplicar en ERP</span>`
+                      : `<span class="tr-badge tr-dif">Borrado en ERP</span>`;
+            return `<div class="tr-card" data-doc="${trEsc(t.DOCUMENTO_INV)}">
+                <div><b>${trEsc(t.DOCUMENTO_INV)}</b> · ${trEsc(t.TIPO || "")} <span class="tr-gris">${trFecha(t.FECHA_CREA)}</span></div>
+                <div>${trEsc(t.ORIGEN_NOMBRE)} → ${trEsc(t.DESTINO_NOMBRE)}</div>
+                <div class="tr-gris">${t.LINEAS} artículo(s), ${trNum(t.PIEZAS)} pcs · ${trEsc(t.USUARIO)}${recibido ? " · recibió " + trEsc(t.RECIBE) : ""}</div>
+                <div>${estado} ${erp}</div></div>`;
+        }).join("");
+    } catch (e) {
+        cont.innerHTML = `<p class="tr-error">No se pudo cargar la lista: ${trEsc(e.message)}</p>`;
+    }
+}
+
+// ---------------------------------------------------------------- detalle
+async function trAbrirDetalle(doc) {
+    trMostrarVista("trVistaDetalle");
+    const cont = document.getElementById("trDetalle");
+    cont.innerHTML = "<p>Cargando…</p>";
+    try {
+        const r = await trApi("DETALLE", { documento: doc });
+        if (!r.data.length) throw new Error("No se encontró el traslado " + doc);
+        trDetalleActual = { enc: r.data[0], lineas: r.lineas };
+        trPintarDetalle();
+    } catch (e) {
+        cont.innerHTML = `<p class="tr-error">${trEsc(e.message)}</p>`;
+    }
+}
+function trPintarDetalle() {
+    const { enc: t, lineas } = trDetalleActual;
+    const recibido = t.ESTADO === "R";
+    const hayRec = lineas.some(l => l.CANT_RECIBIDA !== null && l.CANT_RECIBIDA !== undefined);
+    const total = lineas.reduce((s, l) => s + Number(l.CANTIDAD || 0), 0);
+    document.getElementById("trDetalle").innerHTML = `
+        <h3>${trEsc(t.TIPO || "Traslado")} ${trEsc(t.DOCUMENTO_INV)}</h3>
+        <div class="tr-datos">
+            <div><span>Salida:</span> ${trEsc(t.ORIGEN_NOMBRE)}</div>
+            <div><span>Destino:</span> ${trEsc(t.DESTINO_NOMBRE)}</div>
+            <div><span>Fecha:</span> ${trFecha(t.FECHA_CREA)}</div>
+            <div><span>Elaboró:</span> ${trEsc(t.USUARIO_NOMBRE || t.USUARIO)}</div>
+            ${t.ENTREGA ? `<div><span>Entrega:</span> ${trEsc(t.ENTREGA)}</div>` : ""}
+            ${t.REVISO ? `<div><span>Revisó:</span> ${trEsc(t.REVISO)}</div>` : ""}
+            ${t.TOTAL_CAJAS != null ? `<div><span>Cajas:</span> ${t.TOTAL_CAJAS}</div>` : ""}
+            ${t.TOTAL_BOLSAS != null ? `<div><span>Bolsas:</span> ${t.TOTAL_BOLSAS}</div>` : ""}
+            <div><span>ERP:</span> ${t.APLICADO === "S" ? "Aplicado" : t.APLICADO === "N" ? "Sin aplicar" : "Borrado en ERP"}</div>
+            <div class="tr-ancho"><span>Referencia:</span> ${trEsc(t.REFERENCIA)}</div>
+            ${t.NOTAS ? `<div class="tr-ancho"><span>Notas:</span> ${trEsc(t.NOTAS)}</div>` : ""}
+        </div>
+        <table class="tr-tabla"><thead><tr><th>#</th><th>Artículo</th><th>Fardos</th><th>Pcs</th>${hayRec ? "<th>Recib.</th>" : ""}</tr></thead><tbody>
+        ${lineas.map((l, i) => {
+            const dif = hayRec && Number(l.CANT_RECIBIDA) !== Number(l.CANTIDAD);
+            return `<tr class="${dif ? "tr-fila-dif" : ""}"><td>${i + 1}</td>
+            <td><b>${trEsc(l.ITEM || l.ARTICULO)}</b> ${trEsc(l.DESCRIPCION)}
+                ${l.OBSERVACION ? `<div class="tr-obs">${trEsc(l.OBSERVACION)}</div>` : ""}
+                ${l.OBS_RECIBE ? `<div class="tr-obs">Recibe: ${trEsc(l.OBS_RECIBE)}</div>` : ""}</td>
+            <td>${trEsc(l.FARDOS)}</td><td class="tr-num">${trNum(l.CANTIDAD)}</td>
+            ${hayRec ? `<td class="tr-num">${trNum(l.CANT_RECIBIDA)}</td>` : ""}</tr>`;
+        }).join("")}
+        </tbody><tfoot><tr><td></td><td>${lineas.length} artículo(s)</td><td></td><td class="tr-num"><b>${trNum(total)}</b></td>${hayRec ? "<td></td>" : ""}</tr></tfoot></table>
+        ${recibido ? `<div class="tr-recibido">
+            <div><b>Recibido por:</b> ${trEsc(t.RECIBE)} · ${trFecha(t.FECHA_RECIBE)}</div>
+            ${t.NOTAS_RECIBE ? `<div>${trEsc(t.NOTAS_RECIBE)}</div>` : ""}
+            ${t.FIRMA ? `<img src="${trEsc(t.FIRMA)}" alt="Firma" class="tr-firma-img">` : ""}</div>`
+          : `<button type="button" class="tr-btn-principal" id="trBtnRecibir">✍️ Recibir y firmar</button>`}
+        <div class="tr-acciones">
+            <button type="button" data-imp="carta">🖨️ Carta</button>
+            <button type="button" data-imp="media">🖨️ Media carta</button>
+            <button type="button" data-imp="ticket">🧾 Ticket 80mm</button>
+            <button type="button" id="trBtnWhatsapp">📲 WhatsApp</button>
+        </div>`;
+}
+
+// ---------------------------------------------------------------- recibir
+function trAbrirRecibir() {
+    const { enc: t, lineas } = trDetalleActual;
+    trMostrarVista("trVistaRecibir");
+    document.getElementById("trRecibirTitulo").textContent = `Recibir ${t.DOCUMENTO_INV}: ${t.ORIGEN_NOMBRE} → ${t.DESTINO_NOMBRE}`;
+    document.getElementById("trRecibirLineas").innerHTML =
+        `<table class="tr-tabla"><thead><tr><th>Artículo</th><th>Envían</th><th>Recibe</th></tr></thead><tbody>` +
+        lineas.map(l => `<tr><td><b>${trEsc(l.ITEM || l.ARTICULO)}</b> ${trEsc(l.DESCRIPCION)}
+                ${l.OBSERVACION ? `<div class="tr-obs">${trEsc(l.OBSERVACION)}</div>` : ""}
+                <input type="text" class="tr-rec-obs" data-linea="${l.LINEA}" placeholder="Observación (ej. no viene)"></td>
+            <td class="tr-num">${trNum(l.CANTIDAD)}</td>
+            <td><input type="number" class="tr-rec-cant" data-linea="${l.LINEA}" data-envia="${l.CANTIDAD}" value="${trNum(l.CANTIDAD)}" min="0" step="1" inputmode="numeric"></td></tr>`).join("") +
+        `</tbody></table>`;
+    document.getElementById("trRecibe").value = "";
+    document.getElementById("trNotasRecibe").value = "";
+    trFirma.limpiar();
+    setTimeout(() => trFirma.ajustar(), 50);
+}
+
+const trFirma = {
+    canvas: null, ctx: null, dibujando: false, hayTrazo: false,
+    iniciar() {
+        this.canvas = document.getElementById("trFirma");
+        this.ctx = this.canvas.getContext("2d");
+        const pos = e => {
+            const r = this.canvas.getBoundingClientRect();
+            return [(e.clientX - r.left) * (this.canvas.width / r.width), (e.clientY - r.top) * (this.canvas.height / r.height)];
+        };
+        this.canvas.addEventListener("pointerdown", e => {
+            e.preventDefault();
+            this.canvas.setPointerCapture(e.pointerId);
+            this.dibujando = true;
+            const [x, y] = pos(e);
+            this.ctx.beginPath(); this.ctx.moveTo(x, y);
+        });
+        this.canvas.addEventListener("pointermove", e => {
+            if (!this.dibujando) return;
+            e.preventDefault();
+            const [x, y] = pos(e);
+            this.ctx.lineTo(x, y); this.ctx.stroke();
+            this.hayTrazo = true;
+        });
+        const fin = () => { this.dibujando = false; };
+        this.canvas.addEventListener("pointerup", fin);
+        this.canvas.addEventListener("pointercancel", fin);
+        this.ajustar();
+    },
+    ajustar() { // tamaño interno = tamaño en pantalla (borra la firma)
+        if (!this.canvas) return;
+        const ancho = Math.max(280, Math.round(this.canvas.getBoundingClientRect().width || 320));
+        this.canvas.width = ancho;
+        this.canvas.height = Math.round(ancho * 0.45);
+        this.limpiar();
+    },
+    limpiar() {
+        if (!this.ctx) return;
+        this.ctx.fillStyle = "#fff";
+        this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        this.ctx.strokeStyle = "#0b2a6f"; this.ctx.lineWidth = 2.5; this.ctx.lineCap = "round"; this.ctx.lineJoin = "round";
+        this.hayTrazo = false;
+    },
+    imagen() { // PNG reducido a 400 px de ancho
+        const ancho = 400, alto = Math.round(400 * this.canvas.height / this.canvas.width);
+        const c = document.createElement("canvas");
+        c.width = ancho; c.height = alto;
+        const x = c.getContext("2d");
+        x.fillStyle = "#fff"; x.fillRect(0, 0, ancho, alto);
+        x.drawImage(this.canvas, 0, 0, ancho, alto);
+        return c.toDataURL("image/png");
+    }
+};
+
+async function trConfirmarRecibido() {
+    if (trGuardando) return;
+    const recibe = document.getElementById("trRecibe").value.trim();
+    if (!recibe) { mostrarToast("Escriba el nombre de quien recibe", "advertencia"); document.getElementById("trRecibe").focus(); return; }
+    if (!trFirma.hayTrazo) { mostrarToast("Falta la firma con el dedo", "advertencia"); return; }
+    const lineas = [...document.querySelectorAll(".tr-rec-cant")].map(inp => {
+        const linea = Number(inp.dataset.linea);
+        const obs = document.querySelector(`.tr-rec-obs[data-linea="${linea}"]`).value.trim();
+        return { linea, recibido: inp.value === "" ? 0 : Number(inp.value), envia: Number(inp.dataset.envia), obs };
+    });
+    if (lineas.some(l => !(l.recibido >= 0))) { mostrarToast("Revise las cantidades recibidas", "advertencia"); return; }
+    const difs = lineas.filter(l => l.recibido !== l.envia).length;
+    if (!confirm(`Confirmar recibido por ${recibe}` + (difs ? `\n\n⚠ ${difs} artículo(s) con cantidad diferente a la enviada.` : "\n\nTodo completo.") + "\n\nDespués no se puede cambiar.")) return;
+
+    trGuardando = true;
+    const btn = document.getElementById("trBtnConfirmarRec");
+    btn.disabled = true; btn.textContent = "Guardando…";
+    const doc = trDetalleActual.enc.DOCUMENTO_INV;
+    try {
+        await trApi("RECIBIR", {
+            documento: doc,
+            datos: JSON.stringify({ recibe, firma: trFirma.imagen(), notas: document.getElementById("trNotasRecibe").value.trim(),
+                                    lineas: lineas.map(({ linea, recibido, obs }) => ({ linea, recibido, obs })) })
+        });
+        mostrarToast("Recibido guardado", "exito");
+        await trAbrirDetalle(doc);
+    } catch (e) {
+        // Si la respuesta se perdió pero sí se guardó, al reintentar dirá "ya fue recibido"
+        if (/ya fue recibido/i.test(e.message)) { await trAbrirDetalle(doc); mostrarToast("Ya estaba recibido", "info"); }
+        else alert("No se pudo guardar el recibido.\n\nDetalle: " + e.message);
+    } finally {
+        trGuardando = false;
+        btn.disabled = false; btn.textContent = "✅ Confirmar recibido";
+    }
+}
+
+// ---------------------------------------------------------------- comprobante (impresión)
+function trHtmlComprobante(formato) {
+    const { enc: t, lineas } = trDetalleActual;
+    const hayRec = lineas.some(l => l.CANT_RECIBIDA !== null && l.CANT_RECIBIDA !== undefined);
+    const total = lineas.reduce((s, l) => s + Number(l.CANTIDAD || 0), 0);
+    const titulo = (t.TIPO || "Traslado").toUpperCase();
+    const firma = t.FIRMA ? `<img src="${trEsc(t.FIRMA)}" class="firma">` : "";
+
+    if (formato === "ticket") {
+        return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${trEsc(t.DOCUMENTO_INV)}</title><style>
+            @page { size: 80mm auto; margin: 3mm; }
+            body { font-family: Arial, sans-serif; font-size: 11px; width: 72mm; margin: 0; color: #000; }
+            h1 { font-size: 15px; text-align: center; margin: 2px 0; } .c { text-align: center; }
+            hr { border: 0; border-top: 1px dashed #000; margin: 4px 0; }
+            table { width: 100%; border-collapse: collapse; } td { vertical-align: top; padding: 1px 0; }
+            .n { text-align: right; white-space: nowrap; padding-left: 4px; } .o { font-style: italic; }
+            .firma { width: 60mm; display: block; margin: 2px auto; }
+        </style></head><body>
+            <h1>FUNNY TOYS</h1><div class="c"><b>${titulo}</b><br>${trEsc(t.DOCUMENTO_INV)}<br>${trFecha(t.FECHA_CREA)}</div><hr>
+            <div><b>Salida:</b> ${trEsc(t.ORIGEN_NOMBRE)}</div><div><b>Destino:</b> ${trEsc(t.DESTINO_NOMBRE)}</div>
+            ${t.ENTREGA ? `<div><b>Entrega:</b> ${trEsc(t.ENTREGA)}</div>` : ""}${t.REVISO ? `<div><b>Revisó:</b> ${trEsc(t.REVISO)}</div>` : ""}
+            <hr><table><tr><td><b>Artículo</b></td><td class="n"><b>Pcs</b></td>${hayRec ? '<td class="n"><b>Rec</b></td>' : ""}</tr>
+            ${lineas.map(l => `<tr><td>${trEsc(l.ITEM || l.ARTICULO)} ${trEsc(l.DESCRIPCION)}${l.FARDOS ? ` (${trEsc(l.FARDOS)} fdo)` : ""}
+                ${l.OBSERVACION ? `<div class="o">${trEsc(l.OBSERVACION)}</div>` : ""}${l.OBS_RECIBE ? `<div class="o">Rec: ${trEsc(l.OBS_RECIBE)}</div>` : ""}</td>
+                <td class="n">${trNum(l.CANTIDAD)}</td>${hayRec ? `<td class="n">${trNum(l.CANT_RECIBIDA)}</td>` : ""}</tr>`).join("")}
+            </table><hr><div><b>${lineas.length} artículo(s) · ${trNum(total)} pcs</b></div>
+            ${t.TOTAL_CAJAS != null ? `<div>Cajas: ${t.TOTAL_CAJAS}</div>` : ""}${t.TOTAL_BOLSAS != null ? `<div>Bolsas: ${t.TOTAL_BOLSAS}</div>` : ""}
+            ${t.NOTAS ? `<div>Notas: ${trEsc(t.NOTAS)}</div>` : ""}<hr>
+            ${t.ESTADO === "R" ? `<div class="c"><b>Recibido por:</b> ${trEsc(t.RECIBE)}<br>${trFecha(t.FECHA_RECIBE)}</div>${firma}
+                ${t.NOTAS_RECIBE ? `<div>${trEsc(t.NOTAS_RECIBE)}</div>` : ""}`
+              : `<br><br><div class="c">______________________<br>Recibe (nombre y firma)</div>`}
+        </body></html>`;
+    }
+
+    const media = formato === "media";
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${trEsc(t.DOCUMENTO_INV)}</title><style>
+        @page { size: ${media ? "5.5in 8.5in" : "letter"}; margin: ${media ? "8mm" : "12mm"}; }
+        body { font-family: Arial, sans-serif; font-size: ${media ? "10px" : "12px"}; color: #000; margin: 0; }
+        .enc { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #000; padding-bottom: 4px; }
+        h1 { font-size: ${media ? "20px" : "28px"}; margin: 0; letter-spacing: 1px; }
+        .doc { text-align: right; font-size: ${media ? "12px" : "14px"}; }
+        .datos { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 16px; margin: 8px 0; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #000; padding: ${media ? "2px 3px" : "4px 5px"}; vertical-align: top; }
+        th { background: #eee; } .n { text-align: right; white-space: nowrap; } .o { font-style: italic; font-size: 90%; }
+        tfoot td { font-weight: bold; }
+        .firmas { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-top: ${media ? "14px" : "30px"}; text-align: center; }
+        .linea { border-top: 1px solid #000; padding-top: 2px; margin-top: ${media ? "30px" : "45px"}; }
+        .firma { max-height: ${media ? "55px" : "80px"}; max-width: 100%; display: block; margin: 0 auto -${media ? "30px" : "45px"}; }
+        .pie { margin-top: 8px; font-size: 90%; color: #333; }
+    </style></head><body>
+        <div class="enc"><div><b>FUNNY TOYS</b><h1>${titulo}</h1></div>
+            <div class="doc"><b>${trEsc(t.DOCUMENTO_INV)}</b><br>${trFecha(t.FECHA_CREA)}</div></div>
+        <div class="datos">
+            <div><b>Salida:</b> ${trEsc(t.ORIGEN_NOMBRE)}</div><div><b>Destino:</b> ${trEsc(t.DESTINO_NOMBRE)}</div>
+            <div><b>Elaboró:</b> ${trEsc(t.USUARIO_NOMBRE || t.USUARIO)}</div><div><b>Referencia:</b> ${trEsc(t.REFERENCIA)}</div>
+            ${t.NOTAS ? `<div style="grid-column: span 2"><b>Notas:</b> ${trEsc(t.NOTAS)}</div>` : ""}
+        </div>
+        <table><thead><tr><th>#</th><th>Item</th><th>Código de barra</th><th>Descripción</th><th>Fardos</th><th>Pcs</th>${hayRec ? "<th>Recibido</th>" : ""}<th>Observación</th></tr></thead><tbody>
+        ${lineas.map((l, i) => `<tr><td class="n">${i + 1}</td><td>${trEsc(l.ITEM)}</td><td>${trEsc(l.ARTICULO)}</td><td>${trEsc(l.DESCRIPCION)}</td>
+            <td class="n">${trEsc(l.FARDOS)}</td><td class="n">${trNum(l.CANTIDAD)}</td>${hayRec ? `<td class="n">${trNum(l.CANT_RECIBIDA)}</td>` : ""}
+            <td>${trEsc(l.OBSERVACION)}${l.OBS_RECIBE ? `<div class="o">Recibe: ${trEsc(l.OBS_RECIBE)}</div>` : ""}</td></tr>`).join("")}
+        </tbody><tfoot><tr><td colspan="5">${lineas.length} artículo(s)${t.TOTAL_CAJAS != null ? ` · Cajas: ${t.TOTAL_CAJAS}` : ""}${t.TOTAL_BOLSAS != null ? ` · Bolsas: ${t.TOTAL_BOLSAS}` : ""}</td>
+            <td class="n">${trNum(total)}</td>${hayRec ? `<td class="n">${trNum(lineas.reduce((s, l) => s + Number(l.CANT_RECIBIDA || 0), 0))}</td>` : ""}<td></td></tr></tfoot></table>
+        <div class="firmas">
+            <div><div class="linea">Entrega: ${trEsc(t.ENTREGA)}</div></div>
+            <div>${firma}<div class="linea">Recibe: ${trEsc(t.RECIBE)}${t.FECHA_RECIBE ? `<br>${trFecha(t.FECHA_RECIBE)}` : ""}</div></div>
+            <div><div class="linea">Revisó: ${trEsc(t.REVISO)}</div></div>
+        </div>
+        ${t.NOTAS_RECIBE ? `<div class="pie"><b>Notas de recibido:</b> ${trEsc(t.NOTAS_RECIBE)}</div>` : ""}
+    </body></html>`;
+}
+
+function trImprimir(formato) {
+    if (!trDetalleActual) return;
+    const viejo = document.getElementById("trIframeImp");
+    if (viejo) viejo.remove();
+    const iframe = document.createElement("iframe");
+    iframe.id = "trIframeImp";
+    iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
+    document.body.appendChild(iframe);
+    const d = iframe.contentWindow.document;
+    d.open(); d.write(trHtmlComprobante(formato)); d.close();
+    const imprimir = () => { try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) { alert("No se pudo imprimir: " + e.message); } };
+    const img = d.querySelector("img");
+    if (img && !img.complete) img.onload = imprimir; else setTimeout(imprimir, 150);
+}
+
+// ---------------------------------------------------------------- comprobante (imagen para WhatsApp)
+async function trImagenComprobante() {
+    const { enc: t, lineas } = trDetalleActual;
+    const hayRec = lineas.some(l => l.CANT_RECIBIDA !== null && l.CANT_RECIBIDA !== undefined);
+    const W = 720, M = 28, esc = 1;
+    const c = document.createElement("canvas");
+    const x = c.getContext("2d");
+    const firma = t.FIRMA ? await new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = t.FIRMA; }) : null;
+
+    // Ajuste de texto en varias líneas
+    const partir = (texto, ancho, fuente) => {
+        x.font = fuente;
+        const palabras = String(texto || "").split(/\s+/); const res = []; let act = "";
+        palabras.forEach(p => { const prueba = act ? act + " " + p : p; if (x.measureText(prueba).width > ancho && act) { res.push(act); act = p; } else act = prueba; });
+        if (act) res.push(act);
+        return res.length ? res : [""];
+    };
+    const colPcs = W - M - (hayRec ? 150 : 70), colRec = W - M - 70, anchoDesc = colPcs - M - 12;
+    // Calcular alto
+    let alto = 230 + (t.ENTREGA ? 26 : 0) + (t.REVISO ? 26 : 0) + 60;
+    const bloques = lineas.map(l => {
+        const t1 = partir(`${l.ITEM || l.ARTICULO} ${l.DESCRIPCION || ""}${l.FARDOS ? ` (${l.FARDOS} fdo)` : ""}`, anchoDesc, "20px Arial");
+        const t2 = [l.OBSERVACION, l.OBS_RECIBE ? "Recibe: " + l.OBS_RECIBE : ""].filter(Boolean).flatMap(o => partir(o, anchoDesc, "italic 17px Arial"));
+        alto += t1.length * 24 + t2.length * 21 + 10;
+        return { l, t1, t2 };
+    });
+    alto += 120 + (t.ESTADO === "R" ? 60 + (firma ? 170 : 0) : 40);
+    c.width = W * esc; c.height = alto * esc;
+    x.fillStyle = "#fff"; x.fillRect(0, 0, W, alto);
+    x.fillStyle = "#000"; x.textBaseline = "top";
+
+    let y = M;
+    x.font = "bold 22px Arial"; x.textAlign = "center"; x.fillText("FUNNY TOYS", W / 2, y); y += 30;
+    x.font = "bold 30px Arial"; x.fillText((t.TIPO || "Traslado").toUpperCase(), W / 2, y); y += 38;
+    x.font = "22px Arial"; x.fillText(`${t.DOCUMENTO_INV} · ${trFecha(t.FECHA_CREA)}`, W / 2, y); y += 36;
+    x.textAlign = "left";
+    const dato = (et, val) => { x.font = "bold 20px Arial"; x.fillText(et, M, y); const w = x.measureText(et + " ").width; x.font = "20px Arial"; x.fillText(val || "", M + w, y); y += 26; };
+    dato("Salida:", t.ORIGEN_NOMBRE); dato("Destino:", t.DESTINO_NOMBRE);
+    if (t.ENTREGA) dato("Entrega:", t.ENTREGA);
+    if (t.REVISO) dato("Revisó:", t.REVISO);
+    y += 6; x.fillRect(M, y, W - 2 * M, 2); y += 10;
+    x.font = "bold 20px Arial"; x.fillText("Artículo", M, y);
+    x.textAlign = "right"; x.fillText("Pcs", colPcs + 60, y); if (hayRec) x.fillText("Rec.", colRec + 60, y); x.textAlign = "left";
+    y += 28;
+    bloques.forEach(({ l, t1, t2 }) => {
+        const dif = hayRec && Number(l.CANT_RECIBIDA) !== Number(l.CANTIDAD);
+        const y0 = y;
+        x.font = "20px Arial"; t1.forEach(s => { x.fillText(s, M, y); y += 24; });
+        x.font = "italic 17px Arial"; x.fillStyle = "#444"; t2.forEach(s => { x.fillText(s, M + 10, y); y += 21; }); x.fillStyle = "#000";
+        x.font = "bold 20px Arial"; x.textAlign = "right";
+        x.fillText(trNum(l.CANTIDAD), colPcs + 60, y0);
+        if (hayRec) { x.fillStyle = dif ? "#c00" : "#000"; x.fillText(trNum(l.CANT_RECIBIDA), colRec + 60, y0); x.fillStyle = "#000"; }
+        x.textAlign = "left";
+        y += 4; x.fillStyle = "#ccc"; x.fillRect(M, y, W - 2 * M, 1); x.fillStyle = "#000"; y += 6;
+    });
+    const total = lineas.reduce((s, l) => s + Number(l.CANTIDAD || 0), 0);
+    x.font = "bold 22px Arial"; x.fillText(`${lineas.length} artículo(s)`, M, y);
+    x.textAlign = "right"; x.fillText(trNum(total), colPcs + 60, y); x.textAlign = "left"; y += 32;
+    const extras = [t.TOTAL_CAJAS != null ? `Cajas: ${t.TOTAL_CAJAS}` : "", t.TOTAL_BOLSAS != null ? `Bolsas: ${t.TOTAL_BOLSAS}` : ""].filter(Boolean).join("   ");
+    if (extras) { x.font = "20px Arial"; x.fillText(extras, M, y); y += 28; }
+    if (t.ESTADO === "R") {
+        y += 6; x.font = "bold 20px Arial"; x.fillText(`Recibido por: ${t.RECIBE || ""}`, M, y); y += 26;
+        x.font = "18px Arial"; x.fillText(trFecha(t.FECHA_RECIBE), M, y); y += 26;
+        if (firma) { const fw = 320, fh = Math.round(fw * firma.height / firma.width); x.drawImage(firma, M, y, fw, fh); y += fh + 6; }
+    } else {
+        x.font = "bold 20px Arial"; x.fillStyle = "#b36b00"; x.fillText("Pendiente de recibir", M, y); x.fillStyle = "#000";
+    }
+    return new Promise(res => c.toBlob(res, "image/png"));
+}
+
+async function trCompartirWhatsapp() {
+    if (!trDetalleActual) return;
+    const t = trDetalleActual.enc;
+    const texto = `${t.TIPO || "Traslado"} ${t.DOCUMENTO_INV}\n${t.ORIGEN_NOMBRE} → ${t.DESTINO_NOMBRE}\n` +
+        `${trDetalleActual.lineas.length} artículo(s), ${trNum(trDetalleActual.lineas.reduce((s, l) => s + Number(l.CANTIDAD || 0), 0))} pcs` +
+        (t.ESTADO === "R" ? `\nRecibido por ${t.RECIBE} ${trFecha(t.FECHA_RECIBE)}` : "\nPendiente de recibir");
+    try {
+        const blob = await trImagenComprobante();
+        const archivo = new File([blob], `${t.DOCUMENTO_INV}.png`, { type: "image/png" });
+        if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
+            await navigator.share({ files: [archivo], title: t.DOCUMENTO_INV, text: texto });
+            return;
+        }
+        // Sin compartir archivos (computadora): descargar la imagen y abrir WhatsApp con el texto
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob); a.download = archivo.name; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        window.open("https://wa.me/?text=" + encodeURIComponent(texto + "\n(imagen descargada, adjúntela)"), "_blank");
+    } catch (e) {
+        if (e && e.name === "AbortError") return; // el usuario canceló
+        alert("No se pudo compartir: " + e.message);
+    }
+}
+
+// ---------------------------------------------------------------- eventos
+document.addEventListener("DOMContentLoaded", () => {
+    if (!document.getElementById("traslados")) return;
+    trFirma.iniciar();
+    document.getElementById("trTabNuevo").addEventListener("click", () => trMostrarVista("trVistaNuevo"));
+    document.getElementById("trTabLista").addEventListener("click", trCargarLista);
+    document.getElementById("trBtnFiltrar").addEventListener("click", trCargarLista);
+    document.getElementById("trBtnScan").addEventListener("click", trIniciarScan);
+    document.getElementById("trBtnStop").addEventListener("click", trDetenerScan);
+    document.getElementById("trBtnBuscar").addEventListener("click", trBuscarNombre);
+    document.getElementById("trBtnAgregar").addEventListener("click", trAgregarLinea);
+    document.getElementById("trBtnGuardar").addEventListener("click", trGuardar);
+    document.getElementById("trBtnDescartar").addEventListener("click", trDescartar);
+    document.getElementById("trBtnVolverLista").addEventListener("click", trCargarLista);
+    document.getElementById("trBtnVolverDetalle").addEventListener("click", () => trMostrarVista("trVistaDetalle"));
+    document.getElementById("trBtnLimpiarFirma").addEventListener("click", () => trFirma.limpiar());
+    document.getElementById("trBtnConfirmarRec").addEventListener("click", trConfirmarRecibido);
+
+    document.getElementById("trCodigo").addEventListener("keydown", e => {
+        if (e.key === "Enter") { e.preventDefault(); if (e.target.value.trim()) trBuscarNombre(); }
+    });
+    document.getElementById("trCodigo").addEventListener("input", () => { trProductoSel = null; document.getElementById("trProducto").textContent = ""; });
+    document.getElementById("trCantidad").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); trAgregarLinea(); } });
+    ["trTipo", "trOrigen", "trDestino", "trReferencia", "trEntrega", "trReviso", "trCajas", "trBolsas", "trNotas"].forEach(id =>
+        document.getElementById(id).addEventListener("change", trLeerEncabezado));
+    document.getElementById("trOrigen").addEventListener("change", () => { if (trProductoSel) trMostrarExistencia(trProductoSel.ARTICULO); });
+
+    document.getElementById("trResultados").addEventListener("click", e => {
+        const div = e.target.closest(".tr-resultado");
+        if (div) trElegirProducto(window._trResultados[Number(div.dataset.i)]);
+    });
+    document.getElementById("trLineas").addEventListener("click", e => {
+        const btn = e.target.closest(".tr-quitar");
+        if (!btn) return;
+        const i = Number(btn.dataset.i), l = trBorrador.lineas[i];
+        if (!confirm(`¿Quitar ${l.item || l.articulo} (${trNum(l.cantidad)} pcs)?`)) return;
+        trBorrador.lineas.splice(i, 1);
+        trGuardarBorrador();
+        trPintarLineas();
+    });
+    document.getElementById("trListado").addEventListener("click", e => {
+        const card = e.target.closest(".tr-card");
+        if (card) trAbrirDetalle(card.dataset.doc);
+    });
+    document.getElementById("trDetalle").addEventListener("click", e => {
+        if (e.target.closest("#trBtnRecibir")) return trAbrirRecibir();
+        if (e.target.closest("#trBtnWhatsapp")) return trCompartirWhatsapp();
+        const imp = e.target.closest("[data-imp]");
+        if (imp) trImprimir(imp.dataset.imp);
+    });
+
+    window._scanners = window._scanners || [];
+    window._scanners.push(trDetenerScan);
+    window.addEventListener("resize", () => { if (document.getElementById("trVistaRecibir").style.display === "block" && !trFirma.hayTrazo) trFirma.ajustar(); });
+});
