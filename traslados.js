@@ -361,7 +361,7 @@ async function trGuardar() {
     if (b.origen === b.destino) { mostrarToast("La salida y el destino no pueden ser la misma bodega", "advertencia"); return; }
     if (!b.lineas.length) { mostrarToast("Agregue al menos un artículo", "advertencia"); return; }
     const piezas = b.lineas.reduce((s, l) => s + Number(l.cantidad || 0), 0);
-    if (!confirm(`Guardar ${b.tipo.toLowerCase()}\nDe: ${trNombreBodega(b.origen)}\nPara: ${trNombreBodega(b.destino)}\n${b.lineas.length} artículo(s), ${trNum(piezas)} piezas.\n\nSe creará el documento TR en el ERP (sin aplicar).`)) return;
+    if (!confirm(`Guardar ${b.tipo.toLowerCase()}\nDe: ${trNombreBodega(b.origen)}\nPara: ${trNombreBodega(b.destino)}\n${b.lineas.length} artículo(s), ${trNum(piezas)} piezas.\n\nSe creará el documento TR en el ERP. Al revisarlo se descuenta del origen.`)) return;
 
     trGuardarPref({ tipo: b.tipo, origen: b.origen, destino: b.destino });
     trGuardando = true;
@@ -417,9 +417,7 @@ async function trCargarLista() {
             const estado = recibido
                 ? (Number(t.DIFERENCIAS) > 0 ? `<span class="tr-badge tr-dif">Recibido con ${t.DIFERENCIAS} diferencia(s)</span>` : `<span class="tr-badge tr-ok">Recibido</span>`)
                 : `<span class="tr-badge tr-pend">Pendiente de recibir</span>`;
-            const erp = t.APLICADO === "S" ? `<span class="tr-badge tr-ok">Aplicado en ERP</span>`
-                      : t.APLICADO === "N" ? `<span class="tr-badge tr-gris2">Sin aplicar en ERP</span>`
-                      : `<span class="tr-badge tr-dif">Borrado en ERP</span>`;
+            const erp = `<span class="tr-badge ${TR_ESTADO_ERP_CLASE[t.APLICADO] || "tr-dif"}">${trEstadoErp(t.APLICADO)}</span>`;
             return `<div class="tr-card" data-doc="${trEsc(t.DOCUMENTO_INV)}">
                 <div><b>${trEsc(t.DOCUMENTO_INV)}</b> · ${trEsc(t.TIPO || "")} <span class="tr-gris">${trFecha(t.FECHA_CREA)}</span></div>
                 <div>${trEsc(t.ORIGEN_NOMBRE)} → ${trEsc(t.DESTINO_NOMBRE)}</div>
@@ -430,6 +428,11 @@ async function trCargarLista() {
         cont.innerHTML = `<p class="tr-error">No se pudo cargar la lista: ${trEsc(e.message)}</p>`;
     }
 }
+
+// Estado del TR en el ERP (DOCUMENTO_INV.APROBADO)
+const TR_ESTADO_ERP = { N: "Sin salida", E: "En tránsito", S: "Aplicado", X: "Borrado en ERP" };
+const TR_ESTADO_ERP_CLASE = { N: "tr-gris2", E: "tr-pend", S: "tr-ok", X: "tr-dif" };
+function trEstadoErp(a) { return TR_ESTADO_ERP[a] || "Borrado en ERP"; }
 
 // ---------------------------------------------------------------- detalle
 async function trAbrirDetalle(doc) {
@@ -457,7 +460,7 @@ function trPintarDetalle() {
             <div><span>Destino:</span> ${trEsc(t.DESTINO_NOMBRE)}</div>
             ${t.TOTAL_CAJAS != null ? `<div><span>Cajas:</span> ${t.TOTAL_CAJAS}</div>` : ""}
             ${t.TOTAL_BOLSAS != null ? `<div><span>Bolsas:</span> ${t.TOTAL_BOLSAS}</div>` : ""}
-            <div><span>ERP:</span> ${t.APLICADO === "S" ? "Aplicado" : t.APLICADO === "N" ? "Sin aplicar" : "Borrado en ERP"}</div>
+            <div><span>Inventario:</span> ${trEstadoErp(t.APLICADO)}</div>
             <div class="tr-ancho"><span>Referencia:</span> ${trEsc(t.REFERENCIA)}</div>
             ${t.NOTAS ? `<div class="tr-ancho"><span>Notas:</span> ${trEsc(t.NOTAS)}</div>` : ""}
         </div>
@@ -469,12 +472,15 @@ function trPintarDetalle() {
                 ? `<div class="tr-evento tr-hecho">✔ <b>Revisado</b> · ${trFecha(t.FECHA_REVISA)}<br>
                     ${trEsc(t.REVISO)} ${t.USUARIO_REVISA ? `<span class="tr-gris">(usuario ${trEsc(t.USUARIO_REVISA)})</span>` : ""}
                     ${t.NOTAS_REVISA ? `<br>${trEsc(t.NOTAS_REVISA)}` : ""}</div>`
+                : t.APLICADO !== "N"
+                ? `<div class="tr-evento">○ <b>Revisado</b> · ${t.APLICADO === "X" ? "el documento fue borrado en el ERP" : "ya se aplicó en el ERP"}</div>`
                 : `<div class="tr-evento">○ <b>Revisado</b> · pendiente
+                    <div class="tr-gris">Al revisar se descuenta de ${trEsc(t.ORIGEN_NOMBRE)} y queda en tránsito. Ya no se podrá borrar.</div>
                     <label for="trRevisa">Quién revisa</label>
                     <input type="text" id="trRevisa" maxlength="80" list="trUsuariosLista" autocomplete="off" value="${trEsc(trUsuarioLogin())}">
                     <label for="trNotasRevisa">Notas (opcional)</label>
                     <input type="text" id="trNotasRevisa" maxlength="400">
-                    <button type="button" id="trBtnRevisar" class="tr-btn-principal">🔍 Marcar revisado</button></div>`}
+                    <button type="button" id="trBtnRevisar" class="tr-btn-principal">🔍 Revisar y dar salida</button></div>`}
             ${recibido
                 ? `<div class="tr-evento tr-hecho">✔ <b>Recibido</b> · ${trFecha(t.FECHA_RECIBE)}<br>
                     ${trEsc(t.RECIBE)} ${t.USUARIO_RECIBE ? `<span class="tr-gris">(usuario ${trEsc(t.USUARIO_RECIBE)})</span>` : ""}</div>`
@@ -495,7 +501,9 @@ function trPintarDetalle() {
             <div><b>Firma de recibido:</b> ${trEsc(t.RECIBE)}</div>
             ${t.NOTAS_RECIBE ? `<div>${trEsc(t.NOTAS_RECIBE)}</div>` : ""}
             ${t.FIRMA ? `<img src="${trEsc(t.FIRMA)}" alt="Firma" class="tr-firma-img">` : ""}</div>`
-          : `<button type="button" class="tr-btn-principal" id="trBtnRecibir">✍️ Recibir y firmar</button>`}
+          : t.APLICADO === "E" || t.APLICADO === "S"
+          ? `<button type="button" class="tr-btn-principal" id="trBtnRecibir">✍️ Recibir y firmar</button>`
+          : t.APLICADO === "N" ? `<p class="tr-gris">Para recibir, primero hay que revisarlo (dar la salida del origen).</p>` : ""}
         <div class="tr-acciones">
             <button type="button" data-imp="carta">🖨️ Carta</button>
             <button type="button" data-imp="media">🖨️ Media carta</button>
@@ -509,14 +517,15 @@ async function trMarcarRevisado() {
     if (trGuardando) return;
     const reviso = document.getElementById("trRevisa").value.trim();
     if (!reviso) { mostrarToast("Escriba quién revisa", "advertencia"); document.getElementById("trRevisa").focus(); return; }
-    if (!confirm(`Marcar ${trDetalleActual.enc.DOCUMENTO_INV} como revisado por ${reviso}?`)) return;
+    const enc = trDetalleActual.enc;
+    if (!confirm(`Revisar ${enc.DOCUMENTO_INV} (${reviso})\n\nSe descuentan las piezas de ${enc.ORIGEN_NOMBRE} y el traslado queda EN TRÁNSITO hasta que lo reciban en ${enc.DESTINO_NOMBRE}.\n\nDespués ya no se puede borrar.`)) return;
     trGuardando = true;
     const doc = trDetalleActual.enc.DOCUMENTO_INV;
     try {
         await trApi("REVISAR", { documento: doc, datos: JSON.stringify({ reviso, notas: document.getElementById("trNotasRevisa").value.trim() }) });
-        mostrarToast("Revisado guardado", "exito");
+        mostrarToast("Revisado: salió del origen, queda en tránsito", "exito");
     } catch (e) {
-        if (!/ya fue revisado/i.test(e.message)) { alert("No se pudo marcar revisado.\n\nDetalle: " + e.message); return; }
+        if (!/ya fue revisado/i.test(e.message)) { alert("No se pudo revisar.\n\nDetalle: " + e.message); return; }
     } finally {
         trGuardando = false;
     }
@@ -607,7 +616,7 @@ async function trConfirmarRecibido() {
     });
     if (lineas.some(l => !(l.recibido >= 0))) { mostrarToast("Revise las cantidades recibidas", "advertencia"); return; }
     const difs = lineas.filter(l => l.recibido !== l.envia).length;
-    if (!confirm(`Confirmar recibido por ${recibe}` + (difs ? `\n\n⚠ ${difs} artículo(s) con cantidad diferente a la enviada.` : "\n\nTodo completo.") + "\n\nDespués no se puede cambiar.")) return;
+    if (!confirm(`Confirmar recibido por ${recibe}` + (difs ? `\n\n⚠ ${difs} artículo(s) con cantidad diferente a la enviada. Al destino entra lo enviado (como en el ERP); las diferencias quedan anotadas.` : "\n\nTodo completo.") + "\n\nDespués no se puede cambiar.")) return;
 
     trGuardando = true;
     const btn = document.getElementById("trBtnConfirmarRec");
