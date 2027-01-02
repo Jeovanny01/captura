@@ -198,7 +198,37 @@ function trPintarCaptura() {
     set("trTipo", b.tipo); set("trOrigen", b.origen); set("trDestino", b.destino); set("trReferencia", b.referencia);
     set("trEntrega", b.entrega); set("trCajas", b.cajas); set("trBolsas", b.bolsas);
     set("trNotas", b.notas);
+    trModoCaptura();
     trPintarLineas();
+}
+
+// Tipo "Listas": se digitan los FARDOS y las piezas salen solas (fardos × piezas por fardo).
+// En los demás tipos es al revés: se digitan las piezas y los fardos se calculan.
+function trEsLista(tipo) { return String(tipo || "").toLowerCase() === "listas"; }
+function trPcsFardo(articulo) {
+    const p = productos.find(x => x.ARTICULO === articulo);
+    return Number(p && p.UNIDADES_FARDO) || 0;
+}
+function trCalcPiezas(p, fardos) {
+    const uf = Number(p && p.UNIDADES_FARDO), f = Number(String(fardos ?? "").replace(",", "."));
+    if (!(uf > 0) || !(f > 0)) return "";
+    return trNum(Math.round(f * uf * 100) / 100);
+}
+function trModoCaptura() {
+    const lista = trEsLista(document.getElementById("trTipo").value);
+    const cant = document.getElementById("trCantidad"), far = document.getElementById("trFardos");
+    cant.closest("div").style.order = lista ? 2 : "";
+    far.closest("div").style.order = lista ? 1 : "";
+    document.querySelector('label[for="trCantidad"]').textContent = lista ? "Piezas (se calculan: fardos × pcs por fardo)" : "Piezas";
+    document.querySelector('label[for="trFardos"]').textContent = lista ? "Fardos" : "Fardos (se calcula, puede corregirlo)";
+    far.classList.toggle("tr-solo-lectura", !lista);
+    cant.classList.toggle("tr-solo-lectura", lista);
+    far.inputMode = lista ? "decimal" : "text";
+}
+function trActualizarPiezas() {
+    if (!trEsLista(document.getElementById("trTipo").value)) return;
+    const pcs = trCalcPiezas(trProductoSel, document.getElementById("trFardos").value);
+    if (pcs !== "" || !trProductoSel || Number(trProductoSel.UNIDADES_FARDO) > 0) document.getElementById("trCantidad").value = pcs;
 }
 
 function trPintarLineas() {
@@ -231,6 +261,7 @@ function trCalcFardos(p, cantidad) {
     return trNum(f > 0 ? f : 0.01);
 }
 function trActualizarFardos() {
+    if (trEsLista(document.getElementById("trTipo").value)) return; // en Listas los fardos se digitan
     document.getElementById("trFardos").value = trCalcFardos(trProductoSel, document.getElementById("trCantidad").value);
 }
 function trBuscarCodigo(codigo) {
@@ -244,11 +275,13 @@ function trElegirProducto(p) {
     document.getElementById("trCodigo").value = p.ARTICULO;
     document.getElementById("trProducto").innerHTML =
         `<b>${trEsc(p.ITEM || "")}</b> ${trEsc(p.DESCRIPCION || "")} <span class="tr-gris">(${trEsc(p.ARTICULO)})${Number(p.UNIDADES_FARDO) > 0 ? " · " + trNum(p.UNIDADES_FARDO) + " pcs por fardo" : " · sin unidades por fardo"}</span>`;
-    trActualizarFardos();
+    const lista = trEsLista(document.getElementById("trTipo").value);
+    if (lista) trActualizarPiezas(); else trActualizarFardos();
     document.getElementById("trResultados").innerHTML = "";
     document.getElementById("trExistencia").textContent = "";
     trMostrarExistencia(p.ARTICULO);
-    document.getElementById("trCantidad").focus();
+    if (lista && !(Number(p.UNIDADES_FARDO) > 0)) mostrarToast("Este artículo no tiene piezas por fardo: escriba las piezas a mano", "advertencia");
+    document.getElementById(lista ? "trFardos" : "trCantidad").focus();
 }
 async function trMostrarExistencia(articulo) {
     const origen = document.getElementById("trOrigen").value;
@@ -370,7 +403,12 @@ function trAgregarLinea() {
         if (!cod || !trResolverCodigo(cod) || !trProductoSel) return;
     }
     const cantidad = Number(document.getElementById("trCantidad").value);
-    if (!(cantidad > 0)) { mostrarToast("Escriba la cantidad (piezas)", "advertencia"); document.getElementById("trCantidad").focus(); return; }
+    if (!(cantidad > 0)) {
+        const lista = trEsLista(document.getElementById("trTipo").value) && Number(trProductoSel.UNIDADES_FARDO) > 0;
+        mostrarToast(lista ? "Escriba los fardos" : "Escriba la cantidad (piezas)", "advertencia");
+        document.getElementById(lista ? "trFardos" : "trCantidad").focus();
+        return;
+    }
     const p = trProductoSel;
     const repetida = trBorrador.lineas.findIndex(l => l.articulo === p.ARTICULO);
     if (repetida >= 0 && !confirm(`${p.ITEM || p.ARTICULO} ya está en la línea ${repetida + 1}. ¿Agregarlo otra vez?`)) return;
@@ -653,7 +691,7 @@ function trPintarEdicion() {
             <label for="trEdCodigo">Agregar artículo</label>
             <div class="tr-botones">
                 <input type="text" id="trEdCodigo" placeholder="Código, barra o nombre" autocomplete="off">
-                <input type="number" id="trEdCant" placeholder="Pcs" min="0" step="any" inputmode="decimal">
+                <input type="number" id="trEdCant" placeholder="${trEsLista(t.TIPO) ? "Fardos" : "Pcs"}" min="0" step="any" inputmode="decimal">
                 <button type="button" id="trEdBtnAgregar">➕ Agregar</button>
             </div>
             <div id="trEdProducto" class="tr-gris"></div>
@@ -669,11 +707,24 @@ function trEdInput(e) {
     const el = e.target, i = Number(el.dataset.i);
     if (!trEdicion || !(i >= 0) || !trEdicion[i]) return;
     const l = trEdicion[i];
+    const lista = trEsLista(trDetalleActual.enc.TIPO);
     if (el.classList.contains("tr-ed-obs")) l.obs = el.value;
-    else if (el.classList.contains("tr-ed-fardos")) l.fardos = el.value;
+    else if (el.classList.contains("tr-ed-fardos")) {
+        l.fardos = el.value;
+        if (lista) { // Listas: los fardos mandan, las piezas salen solas
+            const pcs = trCalcPiezas(productos.find(x => x.ARTICULO === l.articulo), l.fardos);
+            if (pcs !== "") {
+                l.cantidad = Number(pcs);
+                const inp = document.querySelector(`#trDetalle .tr-ed-cant[data-i="${i}"]`);
+                if (inp) inp.value = pcs;
+                document.getElementById("trEdTotal").textContent = trNum(trEdTotal());
+                trExEnLineas(document.querySelector("#trDetalle .tr-edicion"), trEdicion, trDetalleActual.enc.BODEGA_ORIGEN);
+            }
+        }
+    }
     else if (el.classList.contains("tr-ed-cant")) {
         l.cantidad = el.value === "" ? "" : Number(el.value);
-        const f = trCalcFardos(productos.find(x => x.ARTICULO === l.articulo), l.cantidad);
+        const f = lista ? "" : trCalcFardos(productos.find(x => x.ARTICULO === l.articulo), l.cantidad);
         if (f) {
             l.fardos = f;
             const inp = document.querySelector(`#trDetalle .tr-ed-fardos[data-i="${i}"]`);
@@ -711,12 +762,17 @@ function trEdBuscar() {
 function trEdAgregar() {
     const cod = document.getElementById("trEdCodigo").value.trim();
     if (!trEdSel || trEdSel.ARTICULO !== cod) { trEdSel = null; if (!trEdBuscar()) return; }
-    const cantidad = Number(document.getElementById("trEdCant").value);
-    if (!(cantidad > 0)) { mostrarToast("Escriba la cantidad (piezas)", "advertencia"); document.getElementById("trEdCant").focus(); return; }
     const p = trEdSel;
+    const lista = trEsLista(trDetalleActual.enc.TIPO);
+    const valor = Number(document.getElementById("trEdCant").value);
+    if (!(valor > 0)) { mostrarToast(lista ? "Escriba los fardos" : "Escriba la cantidad (piezas)", "advertencia"); document.getElementById("trEdCant").focus(); return; }
+    // Listas: se digitan fardos y las piezas salen solas; si el artículo no tiene pcs por fardo, las piezas se escriben en la línea
+    const cantidad = lista ? (Number(trCalcPiezas(p, valor)) || "") : valor;
+    const fardos = lista ? trNum(valor) : trCalcFardos(p, valor);
     const repetida = trEdicion.findIndex(l => l.articulo === p.ARTICULO);
     if (repetida >= 0 && !confirm(`${p.ITEM || p.ARTICULO} ya está en la línea ${repetida + 1}. ¿Agregarlo otra vez?`)) return;
-    trEdicion.push({ articulo: p.ARTICULO, item: p.ITEM || "", descripcion: p.DESCRIPCION || "", cantidad, fardos: trCalcFardos(p, cantidad), obs: "" });
+    if (lista && cantidad === "") mostrarToast("Este artículo no tiene piezas por fardo: escriba las piezas en la línea", "advertencia");
+    trEdicion.push({ articulo: p.ARTICULO, item: p.ITEM || "", descripcion: p.DESCRIPCION || "", cantidad, fardos, obs: "" });
     trEdSel = null;
     trPintarEdicion();
     const origen = trDetalleActual.enc.BODEGA_ORIGEN;
@@ -883,12 +939,21 @@ async function trConfirmarRecibido() {
 }
 
 // ---------------------------------------------------------------- comprobante (impresión)
+// "2 fdo" o, en Listas, "2 fdo × 12 pcs"
+function trTextoFardo(l, lista) {
+    if (!l.FARDOS) return "";
+    const uf = lista ? trPcsFardo(l.ARTICULO) : 0;
+    return uf ? `${l.FARDOS} fdo × ${trNum(uf)} pcs` : `${l.FARDOS} fdo`;
+}
 function trHtmlComprobante(formato, det = trDetalleActual) {
     const { enc: t, lineas } = det;
     const hayRec = lineas.some(l => l.CANT_RECIBIDA !== null && l.CANT_RECIBIDA !== undefined && Number(l.CANT_RECIBIDA) !== Number(l.CANTIDAD));
     const total = lineas.reduce((s, l) => s + Number(l.CANTIDAD || 0), 0);
     const titulo = (t.TIPO || "Traslado").toUpperCase();
     const firma = t.FIRMA ? `<img src="${trEsc(t.FIRMA)}" class="firma">` : "";
+    // Listas: se muestran fardos, piezas por fardo y piezas
+    const lista = trEsLista(t.TIPO);
+    const totFardos = lineas.reduce((s, l) => s + (Number(String(l.FARDOS ?? "").replace(",", ".")) || 0), 0);
 
     if (formato === "ticket") {
         return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${trEsc(t.DOCUMENTO_INV)}</title><style>
@@ -904,10 +969,10 @@ function trHtmlComprobante(formato, det = trDetalleActual) {
             <div><b>Salida:</b> ${trEsc(t.ORIGEN_NOMBRE)}</div><div><b>Destino:</b> ${trEsc(t.DESTINO_NOMBRE)}</div>
             <div><b>Elaboró:</b> ${trEsc(t.USUARIO_NOMBRE || t.USUARIO)} ${trFecha(t.FECHA_CREA)}</div>${t.ENTREGA ? `<div><b>Entrega:</b> ${trEsc(t.ENTREGA)}</div>` : ""}${t.FECHA_REVISA ? `<div><b>Revisó:</b> ${trEsc(t.REVISO)} ${trFecha(t.FECHA_REVISA)}</div>` : ""}
             <hr><table><tr><td><b>Artículo</b></td><td class="n"><b>Pcs</b></td>${hayRec ? '<td class="n"><b>Rec</b></td>' : ""}</tr>
-            ${lineas.map(l => `<tr><td>${trEsc(l.ITEM || l.ARTICULO)} ${trEsc(l.DESCRIPCION)}${l.FARDOS ? ` (${trEsc(l.FARDOS)} fdo)` : ""}
+            ${lineas.map(l => `<tr><td>${trEsc(l.ITEM || l.ARTICULO)} ${trEsc(l.DESCRIPCION)}${trTextoFardo(l, lista) ? ` (${trEsc(trTextoFardo(l, lista))})` : ""}
                 ${l.OBSERVACION ? `<div class="o">${trEsc(l.OBSERVACION)}</div>` : ""}${l.OBS_RECIBE ? `<div class="o">Rec: ${trEsc(l.OBS_RECIBE)}</div>` : ""}</td>
                 <td class="n">${trNum(l.CANTIDAD)}</td>${hayRec ? `<td class="n">${trNum(l.CANT_RECIBIDA)}</td>` : ""}</tr>`).join("")}
-            </table><hr><div><b>${lineas.length} artículo(s) · ${trNum(total)} pcs</b></div>
+            </table><hr><div><b>${lineas.length} artículo(s)${lista ? ` · ${trNum(totFardos)} fardos` : ""} · ${trNum(total)} pcs</b></div>
             ${t.TOTAL_CAJAS != null ? `<div>Cajas: ${t.TOTAL_CAJAS}</div>` : ""}${t.TOTAL_BOLSAS != null ? `<div>Bolsas: ${t.TOTAL_BOLSAS}</div>` : ""}
             ${t.NOTAS ? `<div>Notas: ${trEsc(t.NOTAS)}</div>` : ""}<hr>
             ${t.ESTADO === "R" ? `<div class="c"><b>Recibido por:</b> ${trEsc(t.RECIBE)}<br>${trFecha(t.FECHA_RECIBE)}</div>${firma}
@@ -940,12 +1005,12 @@ function trHtmlComprobante(formato, det = trDetalleActual) {
             <div><b>Elaboró:</b> ${trEsc(t.USUARIO_NOMBRE || t.USUARIO)} · ${trFecha(t.FECHA_CREA)}</div><div><b>Referencia:</b> ${trEsc(t.REFERENCIA)}</div>
             ${t.NOTAS ? `<div style="grid-column: span 2"><b>Notas:</b> ${trEsc(t.NOTAS)}</div>` : ""}
         </div>
-        <table><thead><tr><th>#</th><th>Item</th><th>Código de barra</th><th>Descripción</th><th>Fardos</th><th>Pcs</th>${hayRec ? "<th>Recibido</th>" : ""}<th>Observación</th></tr></thead><tbody>
+        <table><thead><tr><th>#</th><th>Item</th><th>Código de barra</th><th>Descripción</th><th>Fardos</th>${lista ? "<th>Pcs x fardo</th>" : ""}<th>Pcs</th>${hayRec ? "<th>Recibido</th>" : ""}<th>Observación</th></tr></thead><tbody>
         ${lineas.map((l, i) => `<tr><td class="n">${i + 1}</td><td>${trEsc(l.ITEM)}</td><td>${trEsc(l.ARTICULO)}</td><td>${trEsc(l.DESCRIPCION)}</td>
-            <td class="n">${trEsc(l.FARDOS)}</td><td class="n">${trNum(l.CANTIDAD)}</td>${hayRec ? `<td class="n">${trNum(l.CANT_RECIBIDA)}</td>` : ""}
+            <td class="n">${trEsc(l.FARDOS)}</td>${lista ? `<td class="n">${trPcsFardo(l.ARTICULO) ? trNum(trPcsFardo(l.ARTICULO)) : ""}</td>` : ""}<td class="n">${trNum(l.CANTIDAD)}</td>${hayRec ? `<td class="n">${trNum(l.CANT_RECIBIDA)}</td>` : ""}
             <td>${trEsc(l.OBSERVACION)}${l.OBS_RECIBE ? `<div class="o">Recibe: ${trEsc(l.OBS_RECIBE)}</div>` : ""}</td></tr>`).join("")}
-        </tbody><tfoot><tr><td colspan="5">${lineas.length} artículo(s)${t.TOTAL_CAJAS != null ? ` · Cajas: ${t.TOTAL_CAJAS}` : ""}${t.TOTAL_BOLSAS != null ? ` · Bolsas: ${t.TOTAL_BOLSAS}` : ""}</td>
-            <td class="n">${trNum(total)}</td>${hayRec ? `<td class="n">${trNum(lineas.reduce((s, l) => s + Number(l.CANT_RECIBIDA || 0), 0))}</td>` : ""}<td></td></tr></tfoot></table>
+        </tbody><tfoot><tr><td colspan="${lista ? 4 : 5}">${lineas.length} artículo(s)${t.TOTAL_CAJAS != null ? ` · Cajas: ${t.TOTAL_CAJAS}` : ""}${t.TOTAL_BOLSAS != null ? ` · Bolsas: ${t.TOTAL_BOLSAS}` : ""}</td>
+            ${lista ? `<td class="n">${trNum(totFardos)}</td><td></td>` : ""}<td class="n">${trNum(total)}</td>${hayRec ? `<td class="n">${trNum(lineas.reduce((s, l) => s + Number(l.CANT_RECIBIDA || 0), 0))}</td>` : ""}<td></td></tr></tfoot></table>
         <div class="firmas">
             <div><div class="linea">Entrega: ${trEsc(t.ENTREGA)}<br>${trFecha(t.FECHA_CREA)}</div></div>
             <div>${firma}<div class="linea">Recibe: ${trEsc(t.RECIBE)}${t.FECHA_RECIBE ? `<br>${trFecha(t.FECHA_RECIBE)}` : ""}</div></div>
@@ -1047,7 +1112,7 @@ async function trImagenComprobante() {
     // Calcular alto
     let alto = 256 + (t.ENTREGA ? 26 : 0) + (t.FECHA_REVISA ? 26 : 0) + 60;
     const bloques = lineas.map(l => {
-        const t1 = partir(`${l.ITEM || l.ARTICULO} ${l.DESCRIPCION || ""}${l.FARDOS ? ` (${l.FARDOS} fdo)` : ""}`, anchoDesc, "20px Arial");
+        const t1 = partir(`${l.ITEM || l.ARTICULO} ${l.DESCRIPCION || ""}${trTextoFardo(l, trEsLista(t.TIPO)) ? ` (${trTextoFardo(l, trEsLista(t.TIPO))})` : ""}`, anchoDesc, "20px Arial");
         const t2 = [l.OBSERVACION, l.OBS_RECIBE ? "Recibe: " + l.OBS_RECIBE : ""].filter(Boolean).flatMap(o => partir(o, anchoDesc, "italic 17px Arial"));
         alto += t1.length * 24 + t2.length * 21 + 10;
         return { l, t1, t2 };
@@ -1147,6 +1212,14 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("trCodigo").addEventListener("input", () => { trProductoSel = null; document.getElementById("trProducto").textContent = ""; trActualizarFardos(); });
     document.getElementById("trCantidad").addEventListener("input", trActualizarFardos);
     document.getElementById("trCantidad").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); trAgregarLinea(); } });
+    document.getElementById("trFardos").addEventListener("input", trActualizarPiezas);
+    document.getElementById("trFardos").addEventListener("keydown", e => {
+        if (e.key === "Enter" && trEsLista(document.getElementById("trTipo").value)) { e.preventDefault(); trAgregarLinea(); }
+    });
+    document.getElementById("trTipo").addEventListener("change", () => {
+        trModoCaptura();
+        if (trEsLista(document.getElementById("trTipo").value)) trActualizarPiezas(); else trActualizarFardos();
+    });
     ["trTipo", "trOrigen", "trDestino", "trReferencia", "trEntrega", "trCajas", "trBolsas", "trNotas"].forEach(id =>
         document.getElementById(id).addEventListener("change", trLeerEncabezado));
     document.getElementById("trOrigen").addEventListener("change", () => {
