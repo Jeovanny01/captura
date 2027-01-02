@@ -185,7 +185,7 @@ function trLeerEncabezado() {
     const v = id => document.getElementById(id).value;
     Object.assign(trBorrador, {
         tipo: v("trTipo"), origen: v("trOrigen"), destino: v("trDestino"), referencia: v("trReferencia").trim(),
-        entrega: v("trEntrega").trim(), cajas: v("trCajas"), bolsas: v("trBolsas"),
+        entrega: v("trEntrega").trim(), cajas: "", bolsas: "", // total cajas / bolsas ya no se piden
         notas: v("trNotas").trim()
     });
     trGuardarBorrador();
@@ -196,7 +196,7 @@ function trPintarCaptura() {
     const set = (id, val) => { document.getElementById(id).value = val ?? ""; };
     document.getElementById("trTipo").innerHTML = TR_TIPOS.map(t => `<option>${t}</option>`).join("");
     set("trTipo", b.tipo); set("trOrigen", b.origen); set("trDestino", b.destino); set("trReferencia", b.referencia);
-    set("trEntrega", b.entrega); set("trCajas", b.cajas); set("trBolsas", b.bolsas);
+    set("trEntrega", b.entrega);
     set("trNotas", b.notas);
     trModoCaptura();
     trMarcarBodegas();
@@ -1267,7 +1267,7 @@ document.addEventListener("DOMContentLoaded", () => {
         trModoCaptura();
         if (trEsLista(document.getElementById("trTipo").value)) trActualizarPiezas(); else trActualizarFardos();
     });
-    ["trTipo", "trOrigen", "trDestino", "trReferencia", "trEntrega", "trCajas", "trBolsas", "trNotas"].forEach(id =>
+    ["trTipo", "trOrigen", "trDestino", "trReferencia", "trEntrega", "trNotas"].forEach(id =>
         document.getElementById(id).addEventListener("change", trLeerEncabezado));
     ["trOrigen", "trDestino"].forEach(id => document.getElementById(id).addEventListener("change", () => trEvitarMismaBodega(id)));
     document.getElementById("trOrigen").addEventListener("change", () => {
