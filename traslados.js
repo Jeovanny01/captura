@@ -641,8 +641,8 @@ async function trConfirmarRecibido() {
 }
 
 // ---------------------------------------------------------------- comprobante (impresión)
-function trHtmlComprobante(formato) {
-    const { enc: t, lineas } = trDetalleActual;
+function trHtmlComprobante(formato, det = trDetalleActual) {
+    const { enc: t, lineas } = det;
     const hayRec = lineas.some(l => l.CANT_RECIBIDA !== null && l.CANT_RECIBIDA !== undefined);
     const total = lineas.reduce((s, l) => s + Number(l.CANTIDAD || 0), 0);
     const titulo = (t.TIPO || "Traslado").toUpperCase();
@@ -726,6 +726,62 @@ function trImprimir(formato) {
     const imprimir = () => { try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) { alert("No se pudo imprimir: " + e.message); } };
     const img = d.querySelector("img");
     if (img && !img.complete) img.onload = imprimir; else setTimeout(imprimir, 150);
+}
+
+// ---------------------------------------------------------------- reporte por rango (un comprobante por hoja)
+function trImprimirHtml(html) {
+    const viejo = document.getElementById("trIframeImp");
+    if (viejo) viejo.remove();
+    const iframe = document.createElement("iframe");
+    iframe.id = "trIframeImp";
+    iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
+    document.body.appendChild(iframe);
+    const d = iframe.contentWindow.document;
+    d.open(); d.write(html); d.close();
+    const imgs = [...d.images].filter(i => !i.complete);
+    Promise.all(imgs.map(i => new Promise(r => { i.onload = i.onerror = r; }))).then(() => setTimeout(() => {
+        try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) { alert("No se pudo imprimir: " + e.message); }
+    }, 150));
+}
+async function trReporteRango() {
+    const formato = document.getElementById("trRepFormato").value;
+    const btn = document.getElementById("trBtnReporte");
+    const fi = document.getElementById("trFI").value, ff = document.getElementById("trFF").value;
+    btn.disabled = true;
+    const txt = btn.textContent;
+    try {
+        btn.textContent = "Buscando traslados…";
+        const r = await trApi("LISTAR", { fi, ff, bodega: document.getElementById("trFiltroBodega").value });
+        const docs = r.data.map(t => t.DOCUMENTO_INV).reverse(); // del más viejo al más nuevo
+        if (!docs.length) { alert("No hay traslados en esas fechas."); return; }
+        if (docs.length > 60 && !confirm(`Son ${docs.length} traslados. ¿Generar el reporte?`)) return;
+        const dets = new Array(docs.length);
+        let hechos = 0, sig = 0;
+        const trabajador = async () => {
+            while (sig < docs.length) {
+                const i = sig++;
+                const d = await trApi("DETALLE", { documento: docs[i] });
+                if (d.data.length) dets[i] = { enc: d.data[0], lineas: d.lineas || [] };
+                btn.textContent = `Cargando ${++hechos} de ${docs.length}…`;
+            }
+        };
+        await Promise.all([1, 2, 3, 4].map(trabajador));
+        const parser = new DOMParser();
+        let estilo = "", cuerpos = [];
+        dets.filter(Boolean).forEach(det => {
+            const doc = parser.parseFromString(trHtmlComprobante(formato, det), "text/html");
+            if (!estilo) estilo = doc.querySelector("style").textContent;
+            cuerpos.push(`<div class="hoja">${doc.body.innerHTML}</div>`);
+        });
+        const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Traslados ${fi} al ${ff}</title><style>${estilo}
+            .hoja { page-break-after: always; break-after: page; } .hoja:last-child { page-break-after: auto; break-after: auto; }
+            </style></head><body>${cuerpos.join("")}</body></html>`;
+        trImprimirHtml(html);
+    } catch (e) {
+        alert("No se pudo generar el reporte: " + e.message);
+    } finally {
+        btn.disabled = false; btn.textContent = txt;
+    }
 }
 
 // ---------------------------------------------------------------- comprobante (imagen para WhatsApp)
@@ -830,6 +886,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("trTabNuevo").addEventListener("click", () => trMostrarVista("trVistaNuevo"));
     document.getElementById("trTabLista").addEventListener("click", trCargarLista);
     document.getElementById("trBtnFiltrar").addEventListener("click", trCargarLista);
+    document.getElementById("trBtnReporte").addEventListener("click", trReporteRango);
     document.getElementById("trBtnScan").addEventListener("click", trIniciarScan);
     document.getElementById("trBtnStop").addEventListener("click", trDetenerScan);
     document.getElementById("trBtnBuscar").addEventListener("click", trBuscarNombre);
