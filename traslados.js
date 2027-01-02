@@ -199,7 +199,23 @@ function trPintarCaptura() {
     set("trEntrega", b.entrega); set("trCajas", b.cajas); set("trBolsas", b.bolsas);
     set("trNotas", b.notas);
     trModoCaptura();
+    trMarcarBodegas();
     trPintarLineas();
+}
+// Salida y destino no pueden ser la misma bodega: se deshabilita en el otro combo y, si coinciden, se limpia lo que se acaba de elegir
+function trMarcarBodegas() {
+    const ori = document.getElementById("trOrigen"), des = document.getElementById("trDestino");
+    [...des.options].forEach(o => { o.disabled = !!o.value && o.value === ori.value; });
+    [...ori.options].forEach(o => { o.disabled = !!o.value && o.value === des.value; });
+}
+function trEvitarMismaBodega(cambio) {
+    const ori = document.getElementById("trOrigen"), des = document.getElementById("trDestino");
+    if (ori.value && ori.value === des.value) {
+        (cambio === "trOrigen" ? ori : des).value = ""; // se rechaza lo que se acaba de elegir
+        mostrarToast("La salida y el destino no pueden ser la misma bodega", "advertencia");
+        trLeerEncabezado();
+    }
+    trMarcarBodegas();
 }
 
 // Tipo "Listas": se digitan los FARDOS y las piezas salen solas (fardos × piezas por fardo).
@@ -224,6 +240,13 @@ function trModoCaptura() {
     far.classList.toggle("tr-solo-lectura", !lista);
     cant.classList.toggle("tr-solo-lectura", lista);
     far.inputMode = lista ? "decimal" : "text";
+    trBloquearPiezas();
+}
+// En Listas las piezas NO se digitan: salen de los fardos. Excepción: artículo sin piezas por fardo.
+function trBloquearPiezas() {
+    const lista = trEsLista(document.getElementById("trTipo").value);
+    const sinUf = trProductoSel && !(Number(trProductoSel.UNIDADES_FARDO) > 0);
+    document.getElementById("trCantidad").readOnly = lista && !sinUf;
 }
 function trActualizarPiezas() {
     if (!trEsLista(document.getElementById("trTipo").value)) return;
@@ -280,6 +303,7 @@ function trElegirProducto(p) {
     document.getElementById("trResultados").innerHTML = "";
     document.getElementById("trExistencia").textContent = "";
     trMostrarExistencia(p.ARTICULO);
+    trBloquearPiezas();
     if (lista && !(Number(p.UNIDADES_FARDO) > 0)) mostrarToast("Este artículo no tiene piezas por fardo: escriba las piezas a mano", "advertencia");
     document.getElementById(lista ? "trFardos" : "trCantidad").focus();
 }
@@ -692,7 +716,7 @@ function trPintarEdicion() {
                 <div class="tr-ex" data-exl="${i}"></div>
                 <input type="text" class="tr-ed-obs" data-i="${i}" maxlength="200" placeholder="Observación" value="${trEsc(l.obs)}"></td>
             <td><input type="text" class="tr-ed-fardos" data-i="${i}" maxlength="20" value="${trEsc(l.fardos)}"></td>
-            <td><input type="number" class="tr-ed-cant" data-i="${i}" min="0" step="any" inputmode="decimal" value="${trEsc(l.cantidad)}"></td>
+            <td><input type="number" class="tr-ed-cant${trEsLista(t.TIPO) && trPcsFardo(l.articulo) ? " tr-solo-lectura" : ""}" data-i="${i}" min="0" step="any" inputmode="decimal" value="${trEsc(l.cantidad)}"${trEsLista(t.TIPO) && trPcsFardo(l.articulo) ? " readonly" : ""}></td>
             <td><button type="button" class="tr-quitar" data-quitar="${i}" title="Quitar">✕</button></td></tr>`).join("")}
         </tbody><tfoot><tr><td></td><td>${trEdicion.length} artículo(s)</td><td></td><td class="tr-num"><b id="trEdTotal">${trNum(trEdTotal())}</b></td><td></td></tr></tfoot></table>
         <div class="tr-ed-agregar">
@@ -1230,6 +1254,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     ["trTipo", "trOrigen", "trDestino", "trReferencia", "trEntrega", "trCajas", "trBolsas", "trNotas"].forEach(id =>
         document.getElementById(id).addEventListener("change", trLeerEncabezado));
+    ["trOrigen", "trDestino"].forEach(id => document.getElementById(id).addEventListener("change", () => trEvitarMismaBodega(id)));
     document.getElementById("trOrigen").addEventListener("change", () => {
         if (trProductoSel) trMostrarExistencia(trProductoSel.ARTICULO);
         trPintarLineas();
