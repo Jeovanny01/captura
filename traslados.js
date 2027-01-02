@@ -486,6 +486,12 @@ async function trDescartar() {
 }
 
 // ---------------------------------------------------------------- lista
+// Filtro por estado: N elaborado, E en tránsito, R recibido (incluye los aplicados en el ERP)
+function trFiltrarEstado(lista) {
+    const f = document.getElementById("trFiltroEstado").value;
+    if (!f) return lista;
+    return lista.filter(t => f === "R" ? (t.ESTADO === "R" || t.APLICADO === "S") : (t.APLICADO === f && t.ESTADO !== "R"));
+}
 async function trCargarLista() {
     trMostrarVista("trVistaLista");
     const cont = document.getElementById("trListado");
@@ -495,8 +501,9 @@ async function trCargarLista() {
             fi: document.getElementById("trFI").value, ff: document.getElementById("trFF").value,
             bodega: document.getElementById("trFiltroBodega").value
         });
-        if (!r.data.length) { cont.innerHTML = '<p class="tr-vacio">No hay traslados en esas fechas.</p>'; return; }
-        cont.innerHTML = r.data.map(t => {
+        const lista = trFiltrarEstado(r.data);
+        if (!lista.length) { cont.innerHTML = '<p class="tr-vacio">No hay traslados con esos filtros.</p>'; return; }
+        cont.innerHTML = `<p class="tr-gris">${lista.length} traslado(s)</p>` + lista.map(t => {
             const recibido = t.ESTADO === "R";
             const estado = recibido
                 ? (Number(t.DIFERENCIAS) > 0 ? `<span class="tr-badge tr-dif">Recibido con ${t.DIFERENCIAS} diferencia(s)</span>` : `<span class="tr-badge tr-ok">Recibido</span>`)
@@ -977,8 +984,8 @@ async function trReporteRango() {
     try {
         btn.textContent = "Buscando traslados…";
         const r = await trApi("LISTAR", { fi, ff, bodega: document.getElementById("trFiltroBodega").value });
-        const docs = r.data.map(t => t.DOCUMENTO_INV).reverse(); // del más viejo al más nuevo
-        if (!docs.length) { alert("No hay traslados en esas fechas."); return; }
+        const docs = trFiltrarEstado(r.data).map(t => t.DOCUMENTO_INV).reverse(); // del más viejo al más nuevo
+        if (!docs.length) { alert("No hay traslados con esos filtros."); return; }
         if (docs.length > 60 && !confirm(`Son ${docs.length} traslados. ¿Generar el reporte?`)) return;
         const dets = new Array(docs.length);
         let hechos = 0, sig = 0;
@@ -1111,6 +1118,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("trTabNuevo").addEventListener("click", () => trMostrarVista("trVistaNuevo"));
     document.getElementById("trTabLista").addEventListener("click", trCargarLista);
     document.getElementById("trBtnFiltrar").addEventListener("click", trCargarLista);
+    document.getElementById("trFiltroEstado").addEventListener("change", trCargarLista);
     document.getElementById("trBtnReporte").addEventListener("click", trReporteRango);
     document.getElementById("trBtnScan").addEventListener("click", trIniciarScan);
     document.getElementById("trBtnStop").addEventListener("click", trDetenerScan);
