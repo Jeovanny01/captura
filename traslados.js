@@ -557,7 +557,7 @@ function trPintarDetalle() {
     if (trEdicion) return trPintarEdicion();
     const { enc: t, lineas } = trDetalleActual;
     const recibido = t.ESTADO === "R";
-    const hayRec = lineas.some(l => l.CANT_RECIBIDA !== null && l.CANT_RECIBIDA !== undefined);
+    const hayRec = lineas.some(l => l.CANT_RECIBIDA !== null && l.CANT_RECIBIDA !== undefined && Number(l.CANT_RECIBIDA) !== Number(l.CANTIDAD));
     const total = lineas.reduce((s, l) => s + Number(l.CANTIDAD || 0), 0);
     document.getElementById("trDetalle").innerHTML = `
         <h3>${trEsc(t.TIPO || "Traslado")} ${trEsc(t.DOCUMENTO_INV)}</h3>
@@ -782,12 +782,11 @@ function trAbrirRecibir() {
     trMostrarVista("trVistaRecibir");
     document.getElementById("trRecibirTitulo").textContent = `Recibir ${t.DOCUMENTO_INV}: ${t.ORIGEN_NOMBRE} → ${t.DESTINO_NOMBRE}`;
     document.getElementById("trRecibirLineas").innerHTML =
-        `<table class="tr-tabla"><thead><tr><th>Artículo</th><th>Envían</th><th>Recibe</th></tr></thead><tbody>` +
+        `<table class="tr-tabla"><thead><tr><th>Artículo</th><th>Pcs</th></tr></thead><tbody>` +
         lineas.map(l => `<tr><td><b>${trEsc(l.ITEM || l.ARTICULO)}</b> ${trEsc(l.DESCRIPCION)}
                 ${l.OBSERVACION ? `<div class="tr-obs">${trEsc(l.OBSERVACION)}</div>` : ""}
                 <input type="text" class="tr-rec-obs" data-linea="${l.LINEA}" placeholder="Observación (ej. no viene)"></td>
-            <td class="tr-num">${trNum(l.CANTIDAD)}</td>
-            <td><input type="number" class="tr-rec-cant" data-linea="${l.LINEA}" data-envia="${l.CANTIDAD}" value="${trNum(l.CANTIDAD)}" min="0" step="1" inputmode="numeric"></td></tr>`).join("") +
+            <td class="tr-num">${trNum(l.CANTIDAD)}</td></tr>`).join("") +
         `</tbody></table>`;
     document.getElementById("trRecibe").value = trUsuarioLogin();
     document.getElementById("trNotasRecibe").value = "";
@@ -853,14 +852,13 @@ async function trConfirmarRecibido() {
     const recibe = document.getElementById("trRecibe").value.trim();
     if (!recibe) { mostrarToast("Escriba el nombre de quien recibe", "advertencia"); document.getElementById("trRecibe").focus(); return; }
     if (!trFirma.hayTrazo) { mostrarToast("Falta la firma con el dedo", "advertencia"); return; }
-    const lineas = [...document.querySelectorAll(".tr-rec-cant")].map(inp => {
-        const linea = Number(inp.dataset.linea);
-        const obs = document.querySelector(`.tr-rec-obs[data-linea="${linea}"]`).value.trim();
-        return { linea, recibido: inp.value === "" ? 0 : Number(inp.value), envia: Number(inp.dataset.envia), obs };
-    });
-    if (lineas.some(l => !(l.recibido >= 0))) { mostrarToast("Revise las cantidades recibidas", "advertencia"); return; }
-    const difs = lineas.filter(l => l.recibido !== l.envia).length;
-    if (!confirm(`Confirmar recibido por ${recibe}` + (difs ? `\n\n⚠ ${difs} artículo(s) con cantidad diferente a la enviada. Al destino entra lo enviado (como en el ERP); las diferencias quedan anotadas.` : "\n\nTodo completo.") + "\n\nDespués no se puede cambiar.")) return;
+    // La cantidad no se cambia al recibir: entra al destino lo enviado (como el ERP). Solo se anotan observaciones.
+    const lineas = trDetalleActual.lineas.map(l => ({
+        linea: l.LINEA, recibido: Number(l.CANTIDAD),
+        obs: (document.querySelector(`.tr-rec-obs[data-linea="${l.LINEA}"]`) || { value: "" }).value.trim()
+    }));
+    const piezas = lineas.reduce((t, l) => t + l.recibido, 0);
+    if (!confirm(`Confirmar recibido por ${recibe}\n\nEntran a ${trDetalleActual.enc.DESTINO_NOMBRE}: ${lineas.length} artículo(s), ${trNum(piezas)} pcs.\n\nDespués no se puede cambiar.`)) return;
 
     trGuardando = true;
     const btn = document.getElementById("trBtnConfirmarRec");
@@ -887,7 +885,7 @@ async function trConfirmarRecibido() {
 // ---------------------------------------------------------------- comprobante (impresión)
 function trHtmlComprobante(formato, det = trDetalleActual) {
     const { enc: t, lineas } = det;
-    const hayRec = lineas.some(l => l.CANT_RECIBIDA !== null && l.CANT_RECIBIDA !== undefined);
+    const hayRec = lineas.some(l => l.CANT_RECIBIDA !== null && l.CANT_RECIBIDA !== undefined && Number(l.CANT_RECIBIDA) !== Number(l.CANTIDAD));
     const total = lineas.reduce((s, l) => s + Number(l.CANTIDAD || 0), 0);
     const titulo = (t.TIPO || "Traslado").toUpperCase();
     const firma = t.FIRMA ? `<img src="${trEsc(t.FIRMA)}" class="firma">` : "";
@@ -1031,7 +1029,7 @@ async function trReporteRango() {
 // ---------------------------------------------------------------- comprobante (imagen para WhatsApp)
 async function trImagenComprobante() {
     const { enc: t, lineas } = trDetalleActual;
-    const hayRec = lineas.some(l => l.CANT_RECIBIDA !== null && l.CANT_RECIBIDA !== undefined);
+    const hayRec = lineas.some(l => l.CANT_RECIBIDA !== null && l.CANT_RECIBIDA !== undefined && Number(l.CANT_RECIBIDA) !== Number(l.CANTIDAD));
     const W = 720, M = 28, esc = 1;
     const c = document.createElement("canvas");
     const x = c.getContext("2d");
