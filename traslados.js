@@ -210,13 +210,12 @@ function trPintarLineas() {
 }
 
 // ---------------------------------------------------------------- artículo
-// Fardos = piezas / UNIDADES_FARDO del artículo (se llena solo y se puede corregir a mano). Ej: 24 pcs con 12 por fardo = "2"; 30 pcs = "2 + 6 pcs"
+// Fardos = piezas / UNIDADES_FARDO del artículo (se llena solo y se puede corregir a mano). Ej: 24 pcs con 12 por fardo = "2"; 30 pcs = "2.5"; 7 pcs = "0.58"
 function trCalcFardos(p, cantidad) {
     const uf = Number(p && p.UNIDADES_FARDO), c = Number(cantidad);
     if (!(uf > 0) || !(c > 0)) return "";
-    const f = Math.floor(c / uf), resto = Math.round((c - f * uf) * 100) / 100;
-    if (!f) return "0 + " + trNum(resto) + " pcs";
-    return resto ? f + " + " + trNum(resto) + " pcs" : String(f);
+    const f = Math.round(c / uf * 100) / 100; // fardo incompleto en decimal: 30 pcs con 12 por fardo = 2.5
+    return trNum(f > 0 ? f : 0.01);
 }
 function trActualizarFardos() {
     document.getElementById("trFardos").value = trCalcFardos(trProductoSel, document.getElementById("trCantidad").value);
