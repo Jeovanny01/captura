@@ -200,8 +200,8 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById("registrosInv1").style.display = "none";
   document.getElementById("cotizaciones1").style.display = "none";
   document.getElementById("das").style.display = "none";
-  // Traslados (traslados.js): solo FUNNY, administradores e inventarios
-  document.getElementById("traslados1").style.display = (empresa === "FUNNY" && (session.userRole === "1" || session.userRole === "3")) ? "block" : "none";
+  // Traslados (traslados.js): solo FUNNY; administradores, vendedores e inventarios
+  document.getElementById("traslados1").style.display = (empresa === "FUNNY" && ["1", "2", "3"].includes(session.userRole)) ? "block" : "none";
 
     if (session.userRole === "1" ) {
         document.getElementById("facturacion1").style.display = "block";
