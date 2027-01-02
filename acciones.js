@@ -11,7 +11,18 @@ function detenerTodosLosEscaneres() {
     });
 }
 
+// FUNNY, administradores (1) e inventarios (3): recordar la última pantalla para volver a ella al entrar otra vez
+function recordarPantalla() {
+    const s = JSON.parse(localStorage.getItem("session") || "{}");
+    return empresa === "FUNNY" && (s.userRole === "1" || s.userRole === "3");
+}
+function clavePantalla() {
+    const s = JSON.parse(localStorage.getItem("session") || "{}");
+    return `ultimaPantalla_${empresa}_${s.user || ""}`;
+}
+
 function showSection(sectionId) {
+    if (recordarPantalla()) localStorage.setItem(clavePantalla(), sectionId);
     detenerTodosLosEscaneres();
     document.querySelectorAll('section').forEach(section => section.style.display = 'none');
     document.getElementById(sectionId).style.display = 'block';
@@ -162,7 +173,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById("ff").setAttribute("value", new Date().toISOString().split('T')[0]);
     document.getElementById("ffCot").setAttribute("value", new Date().toISOString().split('T')[0]);
     document.getElementById("fiCot").value = new Date(new Date().setDate(new Date().getDate() - 1)).toISOString().split('T')[0];
-
+    // leer antes de mostrar la pantalla por defecto (showSection la sobrescribe)
+    const pantallaGuardada = recordarPantalla() ? localStorage.getItem(clavePantalla()) : null;
 
 
     if (empresa==="FARMA") showSection('inventario');
@@ -215,6 +227,11 @@ document.addEventListener('DOMContentLoaded', () => {
          if (session.userRole === "2" ) {
             if (empresa!=="FUNNY")  document.getElementById("cotizaciones1").style.display = "block";
         }
+    // Volver a la última pantalla, si existe y el menú la permite para este usuario
+    if (pantallaGuardada && pantallaGuardada !== "ventas" && document.getElementById(pantallaGuardada)) {
+        const opcion = document.getElementById(pantallaGuardada + "1");
+        if (!opcion || opcion.style.display !== "none") showSection(pantallaGuardada);
+    }
     localStorage.setItem("ventana", "venta1")
    // localStorage.removeItem("pedidoTabla2")
     pedidoTabla =  JSON.parse(localStorage.getItem("pedidoTabla") || ["{}"]);

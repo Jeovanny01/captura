@@ -89,7 +89,11 @@ function trMostrarVista(vista) {
     document.getElementById("trTabLista").classList.toggle("activo", vista !== "trVistaNuevo");
     if (vista !== "trVistaNuevo") trDetenerScan();
     window.scrollTo(0, 0);
+    // recordar dónde quedó (al recibir se vuelve al detalle de ese traslado)
+    const doc = (vista === "trVistaDetalle" || vista === "trVistaRecibir") && trDetalleActual ? trDetalleActual.enc.DOCUMENTO_INV : null;
+    trGuardarPref({ vista: vista === "trVistaRecibir" ? "trVistaDetalle" : vista, vistaDoc: doc });
 }
+let trVistaRestaurada = false;
 
 async function trAbrir() {
     await Promise.all([trCargarBodegas(), trCargarUsuarios()]);
@@ -98,6 +102,13 @@ async function trAbrir() {
     if (!document.getElementById("trFI").value) {
         document.getElementById("trFI").value = trHoyISO(7);
         document.getElementById("trFF").value = trHoyISO(0);
+    }
+    // la primera vez que se abre tras entrar, volver a la vista donde quedó
+    if (!trVistaRestaurada) {
+        trVistaRestaurada = true;
+        const p = trPref();
+        if (p.vista === "trVistaLista") await trCargarLista();
+        else if (p.vista === "trVistaDetalle" && p.vistaDoc) await trAbrirDetalle(p.vistaDoc);
     }
 }
 
@@ -528,6 +539,7 @@ function trEstadoErp(a) { return TR_ESTADO_ERP[a] || "Borrado en ERP"; }
 // ---------------------------------------------------------------- detalle
 async function trAbrirDetalle(doc) {
     trMostrarVista("trVistaDetalle");
+    trGuardarPref({ vista: "trVistaDetalle", vistaDoc: doc });
     trEdicion = null; trEdSel = null;
     const cont = document.getElementById("trDetalle");
     cont.innerHTML = "<p>Cargando…</p>";
