@@ -1125,6 +1125,8 @@ select, input {
 #traslados .tr-ed-agregar { margin: 10px 0; padding: 8px; border: 1px dashed #99a; border-radius: 6px; }
 #traslados .tr-ed-agregar #trEdCodigo { flex: 2 1 160px; }
 #traslados .tr-ed-agregar #trEdCant { flex: 1 1 70px; }
+#traslados .tr-ex { font-size: 12px; color: #556; }
+#traslados .tr-ex-no { color: #c0392b !important; font-weight: bold; }
 #traslados .tr-quitar { background: #c0392b; color: #fff; padding: 2px 8px; }
 #traslados .tr-vacio { color: #667; font-style: italic; }
 #traslados .tr-error { color: #c0392b; }

@@ -200,11 +200,13 @@ function trPintarLineas() {
         cont.innerHTML = `<table class="tr-tabla"><thead><tr><th>#</th><th>Artículo</th><th>Fardos</th><th>Pcs</th><th></th></tr></thead><tbody>` +
             lineas.map((l, i) => `<tr>
                 <td>${i + 1}</td>
-                <td><b>${trEsc(l.item || l.articulo)}</b> ${trEsc(l.descripcion)}${l.obs ? `<div class="tr-obs">${trEsc(l.obs)}</div>` : ""}</td>
+                <td><b>${trEsc(l.item || l.articulo)}</b> ${trEsc(l.descripcion)}${l.obs ? `<div class="tr-obs">${trEsc(l.obs)}</div>` : ""}
+                    <div class="tr-ex" data-exl="${i}"></div></td>
                 <td>${trEsc(l.fardos)}</td>
                 <td class="tr-num">${trNum(l.cantidad)}</td>
                 <td><button type="button" class="tr-quitar" data-i="${i}" title="Quitar">✕</button></td></tr>`).join("") +
             `</tbody><tfoot><tr><td></td><td>${lineas.length} artículo(s)</td><td></td><td class="tr-num"><b>${trNum(total)}</b></td><td></td></tr></tfoot></table>`;
+        trExEnLineas(cont, lineas, document.getElementById("trOrigen").value);
     }
     document.getElementById("trBtnGuardar").disabled = !lineas.length || trGuardando;
 }
@@ -239,14 +241,88 @@ function trElegirProducto(p) {
 }
 async function trMostrarExistencia(articulo) {
     const origen = document.getElementById("trOrigen").value;
-    if (!origen) return;
+    const el = document.getElementById("trExistencia");
+    if (!origen) { el.textContent = "Seleccione la bodega de salida para ver la existencia"; return; }
     try {
-        const r = await trApi("EXISTENCIA", { articulo, bodega: origen });
+        const m = await trExistencias(origen, [articulo]);
         if (trProductoSel && trProductoSel.ARTICULO === articulo) {
-            const ex = r.data[0] ? Number(r.data[0].CANT_DISPONIBLE) : 0;
-            document.getElementById("trExistencia").textContent = `Existencia en ${trNombreBodega(origen)}: ${trNum(ex)}`;
+            const ex = m.get(articulo) ?? 0;
+            const ya = trPedido(trBorrador.lineas, articulo);
+            el.innerHTML = `Existencia en ${trEsc(trNombreBodega(origen))}: <b>${trNum(ex)}</b>${ya ? ` · ya en este traslado: ${trNum(ya)}` : ""}`;
+            el.classList.toggle("tr-ex-no", ex - ya <= 0);
         }
     } catch { /* la existencia es solo informativa */ }
+}
+
+// ---------------------------------------------------------------- existencias de la bodega de salida
+// Se piden juntas (acción EXISTENCIAS) y se guardan un minuto para no repetir la consulta a cada rato.
+let trExCache = { bodega: "", hora: 0, m: new Map() };
+function trExOlvidar() { trExCache.hora = 0; }
+async function trExistencias(bodega, arts) {
+    if (!bodega) return new Map();
+    if (trExCache.bodega !== bodega || Date.now() - trExCache.hora > 60000) trExCache = { bodega, hora: Date.now(), m: new Map() };
+    const faltan = [...new Set(arts)].filter(a => a && !trExCache.m.has(a));
+    if (faltan.length) {
+        const r = await trApi("EXISTENCIAS", { bodega, datos: JSON.stringify(faltan) });
+        faltan.forEach(a => trExCache.m.set(a, 0));
+        r.data.forEach(x => trExCache.m.set(x.ARTICULO, Number(x.CANT_DISPONIBLE) || 0));
+    }
+    return trExCache.m;
+}
+// piezas de un artículo en todas las líneas (puede venir repetido)
+function trPedido(lineas, articulo) {
+    return lineas.reduce((s, l) => s + (l.articulo === articulo ? Number(l.cantidad) || 0 : 0), 0);
+}
+// Artículos del traslado que no alcanzan: [{ articulo, nombre, hay, van }]
+async function trFaltantes(bodega, lineas) {
+    const m = await trExistencias(bodega, lineas.map(l => l.articulo));
+    const vistos = new Set(), res = [];
+    lineas.forEach(l => {
+        if (vistos.has(l.articulo)) return;
+        vistos.add(l.articulo);
+        const hay = m.get(l.articulo) ?? 0, van = trPedido(lineas, l.articulo);
+        if (van > hay) res.push({ articulo: l.articulo, nombre: l.item || l.articulo, hay, van });
+    });
+    return res;
+}
+// Llena los <span data-ex="ARTICULO"> de una lista de búsqueda
+async function trExEnResultados(cont, lista, bodega) {
+    if (!bodega || !cont) return;
+    try {
+        const m = await trExistencias(bodega, lista.map(p => p.ARTICULO));
+        cont.querySelectorAll("[data-ex]").forEach(el => {
+            const v = m.get(el.dataset.ex) ?? 0;
+            el.textContent = "Exist: " + trNum(v);
+            el.classList.toggle("tr-ex-no", v <= 0);
+        });
+    } catch { /* informativo */ }
+}
+// Llena los <div data-exl="i"> de una tabla de líneas y marca las que no alcanzan
+async function trExEnLineas(cont, lineas, bodega) {
+    if (!bodega || !cont || !lineas.length) return;
+    try {
+        const m = await trExistencias(bodega, lineas.map(l => l.articulo));
+        cont.querySelectorAll("[data-exl]").forEach(el => {
+            const l = lineas[Number(el.dataset.exl)];
+            if (!l) return;
+            const hay = m.get(l.articulo) ?? 0, van = trPedido(lineas, l.articulo);
+            const falta = van > hay;
+            el.textContent = `Exist. ${trNombreBodega(bodega)}: ${trNum(hay)}${falta ? ` · NO ALCANZA (van ${trNum(van)})` : ""}`;
+            el.classList.toggle("tr-ex-no", falta);
+            const fila = el.closest("tr");
+            if (fila) fila.classList.toggle("tr-fila-dif", falta);
+        });
+    } catch { /* informativo */ }
+}
+function trTextoFaltantes(bodega, faltan) {
+    if (!faltan.length) return "";
+    return `\n\n⚠ ${faltan.length} artículo(s) NO alcanzan la existencia de ${trNombreBodega(bodega)}:\n` +
+        faltan.slice(0, 8).map(f => `• ${f.nombre}: hay ${trNum(f.hay)}, van ${trNum(f.van)}`).join("\n") +
+        (faltan.length > 8 ? `\n• … y ${faltan.length - 8} más` : "") +
+        "\nSe puede guardar, pero al revisar no dejará dar la salida mientras no alcance.";
+}
+function trAvisoNoAlcanza(bodega, f) {
+    mostrarToast(`No alcanza en ${trNombreBodega(bodega)}: ${f.nombre} hay ${trNum(f.hay)}, van ${trNum(f.van)}. La línea sí se guardó.`, "advertencia");
 }
 function trResolverCodigo(codigo) {
     const lista = trBuscarCodigo(codigo);
@@ -274,7 +350,8 @@ function trBuscarNombre() {
 function trPintarResultados(lista) {
     window._trResultados = lista;
     document.getElementById("trResultados").innerHTML = lista.map((p, i) =>
-        `<div class="tr-resultado" data-i="${i}"><b>${trEsc(p.ITEM || "")}</b> ${trEsc(p.DESCRIPCION || "")} <span class="tr-gris">${trEsc(p.ARTICULO)}</span></div>`).join("");
+        `<div class="tr-resultado" data-i="${i}"><b>${trEsc(p.ITEM || "")}</b> ${trEsc(p.DESCRIPCION || "")} <span class="tr-gris">${trEsc(p.ARTICULO)}</span> <span class="tr-ex" data-ex="${trEsc(p.ARTICULO)}"></span></div>`).join("");
+    trExEnResultados(document.getElementById("trResultados"), lista, document.getElementById("trOrigen").value);
 }
 function trAgregarLinea() {
     if (!trProductoSel) {
@@ -296,7 +373,10 @@ function trAgregarLinea() {
     document.getElementById("trProducto").textContent = "";
     document.getElementById("trExistencia").textContent = "";
     trPintarLineas();
-    mostrarToast("Agregado", "exito");
+    const origen = document.getElementById("trOrigen").value;
+    trFaltantes(origen, trBorrador.lineas)
+        .then(f => { const mio = f.find(x => x.articulo === p.ARTICULO); if (mio) trAvisoNoAlcanza(origen, mio); else mostrarToast("Agregado", "exito"); })
+        .catch(() => mostrarToast("Agregado", "exito"));
 }
 
 // ---------------------------------------------------------------- escáner
@@ -362,7 +442,9 @@ async function trGuardar() {
     if (b.origen === b.destino) { mostrarToast("La salida y el destino no pueden ser la misma bodega", "advertencia"); return; }
     if (!b.lineas.length) { mostrarToast("Agregue al menos un artículo", "advertencia"); return; }
     const piezas = b.lineas.reduce((s, l) => s + Number(l.cantidad || 0), 0);
-    if (!confirm(`Guardar ${b.tipo.toLowerCase()}\nDe: ${trNombreBodega(b.origen)}\nPara: ${trNombreBodega(b.destino)}\n${b.lineas.length} artículo(s), ${trNum(piezas)} piezas.\n\nSe creará el documento TR en el ERP. Al revisarlo se descuenta del origen.`)) return;
+    let aviso = "";
+    try { aviso = trTextoFaltantes(b.origen, await trFaltantes(b.origen, b.lineas)); } catch { /* informativo */ }
+    if (!confirm(`Guardar ${b.tipo.toLowerCase()}\nDe: ${trNombreBodega(b.origen)}\nPara: ${trNombreBodega(b.destino)}\n${b.lineas.length} artículo(s), ${trNum(piezas)} piezas.\n\nSe creará el documento TR en el ERP. Al revisarlo se descuenta del origen.${aviso}`)) return;
 
     trGuardarPref({ tipo: b.tipo, origen: b.origen, destino: b.destino });
     trGuardando = true;
@@ -377,6 +459,7 @@ async function trGuardar() {
         });
         const r = await trApi("CREAR", { datos });
         const doc = r.data[0] && r.data[0].DOCUMENTO_INV;
+        trExOlvidar();
         // Guardado: limpiar la captura (el mismo clienteId evita duplicar si se reintenta)
         trBorrador = trBorradorVacio();
         trGuardarBorrador();
@@ -499,7 +582,8 @@ function trPintarDetalle() {
             return `<tr class="${dif ? "tr-fila-dif" : ""}"><td>${i + 1}</td>
             <td><b>${trEsc(l.ITEM || l.ARTICULO)}</b> ${trEsc(l.DESCRIPCION)}
                 ${l.OBSERVACION ? `<div class="tr-obs">${trEsc(l.OBSERVACION)}</div>` : ""}
-                ${l.OBS_RECIBE ? `<div class="tr-obs">Recibe: ${trEsc(l.OBS_RECIBE)}</div>` : ""}</td>
+                ${l.OBS_RECIBE ? `<div class="tr-obs">Recibe: ${trEsc(l.OBS_RECIBE)}</div>` : ""}
+                ${t.APLICADO === "N" ? `<div class="tr-ex" data-exl="${i}"></div>` : ""}</td>
             <td>${trEsc(l.FARDOS)}</td><td class="tr-num">${trNum(l.CANTIDAD)}</td>
             ${hayRec ? `<td class="tr-num">${trNum(l.CANT_RECIBIDA)}</td>` : ""}</tr>`;
         }).join("")}
@@ -517,6 +601,8 @@ function trPintarDetalle() {
             <button type="button" data-imp="ticket">🧾 Ticket 80mm</button>
             <button type="button" id="trBtnWhatsapp">📲 WhatsApp</button>
         </div>`;
+    if (t.APLICADO === "N")
+        trExEnLineas(document.getElementById("trDetalle"), lineas.map(l => ({ articulo: l.ARTICULO, cantidad: l.CANTIDAD })), t.BODEGA_ORIGEN);
 }
 
 // ---------------------------------------------------------------- corregir artículos (en N, antes de revisar)
@@ -538,6 +624,7 @@ function trPintarEdicion() {
         ${trEdicion.map((l, i) => `<tr>
             <td>${i + 1}</td>
             <td><b>${trEsc(l.item || l.articulo)}</b> ${trEsc(l.descripcion)}
+                <div class="tr-ex" data-exl="${i}"></div>
                 <input type="text" class="tr-ed-obs" data-i="${i}" maxlength="200" placeholder="Observación" value="${trEsc(l.obs)}"></td>
             <td><input type="text" class="tr-ed-fardos" data-i="${i}" maxlength="20" value="${trEsc(l.fardos)}"></td>
             <td><input type="number" class="tr-ed-cant" data-i="${i}" min="0" step="any" inputmode="decimal" value="${trEsc(l.cantidad)}"></td>
@@ -557,6 +644,7 @@ function trPintarEdicion() {
             <button type="button" id="trEdGuardar" class="tr-btn-principal">💾 Guardar cambios</button>
             <button type="button" id="trEdCancelar" class="tr-btn-sec">Cancelar</button>
         </div>`;
+    trExEnLineas(document.querySelector("#trDetalle .tr-edicion"), trEdicion, t.BODEGA_ORIGEN);
 }
 function trEdInput(e) {
     const el = e.target, i = Number(el.dataset.i);
@@ -573,12 +661,15 @@ function trEdInput(e) {
             if (inp) inp.value = f;
         }
         document.getElementById("trEdTotal").textContent = trNum(trEdTotal());
+        trExEnLineas(document.querySelector("#trDetalle .tr-edicion"), trEdicion, trDetalleActual.enc.BODEGA_ORIGEN);
     }
 }
 function trEdElegir(p) {
     trEdSel = p;
     document.getElementById("trEdCodigo").value = p.ARTICULO;
-    document.getElementById("trEdProducto").innerHTML = `<b>${trEsc(p.ITEM || "")}</b> ${trEsc(p.DESCRIPCION || "")}`;
+    const el = document.getElementById("trEdProducto");
+    el.innerHTML = `<b>${trEsc(p.ITEM || "")}</b> ${trEsc(p.DESCRIPCION || "")} <span class="tr-ex" data-ex="${trEsc(p.ARTICULO)}"></span>`;
+    trExEnResultados(el, [p], trDetalleActual.enc.BODEGA_ORIGEN);
     document.getElementById("trEdResultados").innerHTML = "";
     document.getElementById("trEdCant").focus();
 }
@@ -594,7 +685,8 @@ function trEdBuscar() {
     if (!lista.length) { mostrarToast("No existe en artículos: " + txt, "advertencia"); return false; }
     window._trEdResultados = lista;
     document.getElementById("trEdResultados").innerHTML = lista.map((p, i) =>
-        `<div class="tr-resultado" data-edres="${i}"><b>${trEsc(p.ITEM || "")}</b> ${trEsc(p.DESCRIPCION || "")} <span class="tr-gris">${trEsc(p.ARTICULO)}</span></div>`).join("");
+        `<div class="tr-resultado" data-edres="${i}"><b>${trEsc(p.ITEM || "")}</b> ${trEsc(p.DESCRIPCION || "")} <span class="tr-gris">${trEsc(p.ARTICULO)}</span> <span class="tr-ex" data-ex="${trEsc(p.ARTICULO)}"></span></div>`).join("");
+    trExEnResultados(document.getElementById("trEdResultados"), lista, trDetalleActual.enc.BODEGA_ORIGEN);
     return false;
 }
 function trEdAgregar() {
@@ -608,7 +700,10 @@ function trEdAgregar() {
     trEdicion.push({ articulo: p.ARTICULO, item: p.ITEM || "", descripcion: p.DESCRIPCION || "", cantidad, fardos: trCalcFardos(p, cantidad), obs: "" });
     trEdSel = null;
     trPintarEdicion();
-    mostrarToast("Agregado", "exito");
+    const origen = trDetalleActual.enc.BODEGA_ORIGEN;
+    trFaltantes(origen, trEdicion)
+        .then(f => { const mio = f.find(x => x.articulo === p.ARTICULO); if (mio) trAvisoNoAlcanza(origen, mio); else mostrarToast("Agregado", "exito"); })
+        .catch(() => mostrarToast("Agregado", "exito"));
     document.getElementById("trEdCodigo").focus();
 }
 function trEdQuitar(i) {
@@ -622,12 +717,15 @@ async function trEdGuardar() {
     if (!trEdicion.length) { alert("El traslado no puede quedar sin artículos."); return; }
     const mal = trEdicion.findIndex(l => !(Number(l.cantidad) > 0));
     if (mal >= 0) { mostrarToast(`Línea ${mal + 1}: escriba la cantidad (piezas)`, "advertencia"); return; }
-    const doc = trDetalleActual.enc.DOCUMENTO_INV;
-    if (!confirm(`Guardar los cambios de ${doc}\n\n${trEdicion.length} artículo(s), ${trNum(trEdTotal())} pcs.`)) return;
+    const doc = trDetalleActual.enc.DOCUMENTO_INV, origen = trDetalleActual.enc.BODEGA_ORIGEN;
+    let aviso = "";
+    try { aviso = trTextoFaltantes(origen, await trFaltantes(origen, trEdicion)); } catch { /* informativo */ }
+    if (!confirm(`Guardar los cambios de ${doc}\n\n${trEdicion.length} artículo(s), ${trNum(trEdTotal())} pcs.${aviso}`)) return;
     trGuardando = true;
     try {
         await trApi("EDITAR", { documento: doc, datos: JSON.stringify({ lineas: trEdicion.map(l => ({
             articulo: l.articulo, cantidad: Number(l.cantidad), fardos: String(l.fardos || "").trim(), obs: String(l.obs || "").trim() })) }) });
+        trExOlvidar();
         mostrarToast("Cambios guardados", "exito");
     } catch (e) {
         alert("No se pudieron guardar los cambios.\n\nDetalle: " + e.message);
@@ -649,6 +747,7 @@ async function trMarcarRevisado() {
     const doc = trDetalleActual.enc.DOCUMENTO_INV;
     try {
         await trApi("REVISAR", { documento: doc, datos: JSON.stringify({ reviso, notas: document.getElementById("trNotasRevisa").value.trim() }) });
+        trExOlvidar();
         mostrarToast("Revisado: salió del origen, queda en tránsito", "exito");
     } catch (e) {
         if (!/ya fue revisado/i.test(e.message)) { alert("No se pudo revisar.\n\nDetalle: " + e.message); return; }
@@ -1032,7 +1131,12 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("trCantidad").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); trAgregarLinea(); } });
     ["trTipo", "trOrigen", "trDestino", "trReferencia", "trEntrega", "trCajas", "trBolsas", "trNotas"].forEach(id =>
         document.getElementById(id).addEventListener("change", trLeerEncabezado));
-    document.getElementById("trOrigen").addEventListener("change", () => { if (trProductoSel) trMostrarExistencia(trProductoSel.ARTICULO); });
+    document.getElementById("trOrigen").addEventListener("change", () => {
+        if (trProductoSel) trMostrarExistencia(trProductoSel.ARTICULO);
+        trPintarLineas();
+        if (window._trResultados && document.getElementById("trResultados").children.length)
+            trExEnResultados(document.getElementById("trResultados"), window._trResultados, document.getElementById("trOrigen").value);
+    });
 
     document.getElementById("trResultados").addEventListener("click", e => {
         const div = e.target.closest(".tr-resultado");
