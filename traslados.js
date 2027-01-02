@@ -220,6 +220,10 @@ function trEvitarMismaBodega(cambio) {
 
 // Tipo "Listas": se digitan los FARDOS y las piezas salen solas (fardos × piezas por fardo).
 // En los demás tipos es al revés: se digitan las piezas y los fardos se calculan.
+// Suma de fardos (vienen como texto: "2", "2.5"; lo que no sea número no suma)
+function trSumaFardos(lista, campo) {
+    return lista.reduce((s, l) => s + (Number(String(l[campo] ?? "").replace(",", ".")) || 0), 0);
+}
 function trEsLista(tipo) { return String(tipo || "").toLowerCase() === "listas"; }
 function trPcsFardo(articulo) {
     const p = productos.find(x => x.ARTICULO === articulo);
@@ -269,7 +273,7 @@ function trPintarLineas() {
                 <td>${trEsc(l.fardos)}</td>
                 <td class="tr-num">${trNum(l.cantidad)}</td>
                 <td><button type="button" class="tr-quitar" data-i="${i}" title="Quitar">✕</button></td></tr>`).join("") +
-            `</tbody><tfoot><tr><td></td><td>${lineas.length} artículo(s)</td><td></td><td class="tr-num"><b>${trNum(total)}</b></td><td></td></tr></tfoot></table>`;
+            `</tbody><tfoot><tr><td></td><td>${lineas.length} artículo(s)</td><td class="tr-num"><b>${trNum(trSumaFardos(lineas, "fardos"))}</b></td><td class="tr-num"><b>${trNum(total)}</b></td><td></td></tr></tfoot></table>`;
         trExEnLineas(cont, lineas, document.getElementById("trOrigen").value);
     }
     document.getElementById("trBtnGuardar").disabled = !lineas.length || trGuardando;
@@ -691,7 +695,7 @@ function trPintarDetalle() {
             <td>${trEsc(l.FARDOS)}</td><td class="tr-num">${trNum(l.CANTIDAD)}</td>
             ${hayRec ? `<td class="tr-num">${trNum(l.CANT_RECIBIDA)}</td>` : ""}</tr>`;
         }).join("")}
-        </tbody><tfoot><tr><td></td><td>${lineas.length} artículo(s)</td><td></td><td class="tr-num"><b>${trNum(total)}</b></td>${hayRec ? "<td></td>" : ""}</tr></tfoot></table>
+        </tbody><tfoot><tr><td></td><td>${lineas.length} artículo(s)</td><td class="tr-num"><b>${trNum(trSumaFardos(lineas, "FARDOS"))}</b></td><td class="tr-num"><b>${trNum(total)}</b></td>${hayRec ? "<td></td>" : ""}</tr></tfoot></table>
         ${recibido ? `<div class="tr-recibido">
             <div><b>Firma de recibido:</b> ${trEsc(t.RECIBE)}</div>
             ${t.NOTAS_RECIBE ? `<div>${trEsc(t.NOTAS_RECIBE)}</div>` : ""}
@@ -733,7 +737,7 @@ function trPintarEdicion() {
             <td><input type="text" class="tr-ed-fardos" data-i="${i}" maxlength="20" value="${trEsc(l.fardos)}"></td>
             <td><input type="number" class="tr-ed-cant${trEsLista(t.TIPO) && trPcsFardo(l.articulo) ? " tr-solo-lectura" : ""}" data-i="${i}" min="0" step="any" inputmode="decimal" value="${trEsc(l.cantidad)}"${trEsLista(t.TIPO) && trPcsFardo(l.articulo) ? " readonly" : ""}></td>
             <td><button type="button" class="tr-quitar" data-quitar="${i}" title="Quitar">✕</button></td></tr>`).join("")}
-        </tbody><tfoot><tr><td></td><td>${trEdicion.length} artículo(s)</td><td></td><td class="tr-num"><b id="trEdTotal">${trNum(trEdTotal())}</b></td><td></td></tr></tfoot></table>
+        </tbody><tfoot><tr><td></td><td>${trEdicion.length} artículo(s)</td><td class="tr-num"><b id="trEdFardos">${trNum(trSumaFardos(trEdicion, "fardos"))}</b></td><td class="tr-num"><b id="trEdTotal">${trNum(trEdTotal())}</b></td><td></td></tr></tfoot></table>
         <div class="tr-ed-agregar">
             <label for="trEdCodigo">Agregar artículo</label>
             <div class="tr-botones">
@@ -758,6 +762,7 @@ function trEdInput(e) {
     if (el.classList.contains("tr-ed-obs")) l.obs = el.value;
     else if (el.classList.contains("tr-ed-fardos")) {
         l.fardos = el.value;
+        document.getElementById("trEdFardos").textContent = trNum(trSumaFardos(trEdicion, "fardos"));
         if (lista) { // Listas: los fardos mandan, las piezas salen solas
             const pcs = trCalcPiezas(productos.find(x => x.ARTICULO === l.articulo), l.fardos);
             if (pcs !== "") {
@@ -765,6 +770,7 @@ function trEdInput(e) {
                 const inp = document.querySelector(`#trDetalle .tr-ed-cant[data-i="${i}"]`);
                 if (inp) inp.value = pcs;
                 document.getElementById("trEdTotal").textContent = trNum(trEdTotal());
+        document.getElementById("trEdFardos").textContent = trNum(trSumaFardos(trEdicion, "fardos"));
                 trExEnLineas(document.querySelector("#trDetalle .tr-edicion"), trEdicion, trDetalleActual.enc.BODEGA_ORIGEN);
             }
         }
@@ -778,6 +784,7 @@ function trEdInput(e) {
             if (inp) inp.value = f;
         }
         document.getElementById("trEdTotal").textContent = trNum(trEdTotal());
+        document.getElementById("trEdFardos").textContent = trNum(trSumaFardos(trEdicion, "fardos"));
         trExEnLineas(document.querySelector("#trDetalle .tr-edicion"), trEdicion, trDetalleActual.enc.BODEGA_ORIGEN);
     }
 }
@@ -1000,7 +1007,7 @@ function trHtmlComprobante(formato, det = trDetalleActual) {
     const firma = t.FIRMA ? `<img src="${trEsc(t.FIRMA)}" class="firma">` : "";
     // Listas: se muestran fardos, piezas por fardo y piezas
     const lista = trEsLista(t.TIPO);
-    const totFardos = lineas.reduce((s, l) => s + (Number(String(l.FARDOS ?? "").replace(",", ".")) || 0), 0);
+    const totFardos = trSumaFardos(lineas, "FARDOS");
 
     if (formato === "ticket") {
         return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${trEsc(t.DOCUMENTO_INV)}</title><style>
@@ -1019,7 +1026,7 @@ function trHtmlComprobante(formato, det = trDetalleActual) {
             ${lineas.map(l => `<tr><td>${trEsc(l.ITEM || l.ARTICULO)} ${trEsc(l.DESCRIPCION)}${trTextoFardo(l, lista) ? ` (${trEsc(trTextoFardo(l, lista))})` : ""}
                 ${l.OBSERVACION ? `<div class="o">${trEsc(l.OBSERVACION)}</div>` : ""}${l.OBS_RECIBE ? `<div class="o">Rec: ${trEsc(l.OBS_RECIBE)}</div>` : ""}</td>
                 <td class="n">${trNum(l.CANTIDAD)}</td>${hayRec ? `<td class="n">${trNum(l.CANT_RECIBIDA)}</td>` : ""}</tr>`).join("")}
-            </table><hr><div><b>${lineas.length} artículo(s)${lista ? ` · ${trNum(totFardos)} fardos` : ""} · ${trNum(total)} pcs</b></div>
+            </table><hr><div><b>${lineas.length} artículo(s) · ${trNum(totFardos)} fardos · ${trNum(total)} pcs</b></div>
             ${t.TOTAL_CAJAS != null ? `<div>Cajas: ${t.TOTAL_CAJAS}</div>` : ""}${t.TOTAL_BOLSAS != null ? `<div>Bolsas: ${t.TOTAL_BOLSAS}</div>` : ""}
             ${t.NOTAS ? `<div>Notas: ${trEsc(t.NOTAS)}</div>` : ""}<hr>
             ${t.ESTADO === "R" ? `<div class="c"><b>Recibido por:</b> ${trEsc(t.RECIBE)}<br>${trFecha(t.FECHA_RECIBE)}</div>${firma}
@@ -1056,8 +1063,8 @@ function trHtmlComprobante(formato, det = trDetalleActual) {
         ${lineas.map((l, i) => `<tr><td class="n">${i + 1}</td><td>${trEsc(l.ITEM)}</td><td>${trEsc(l.ARTICULO)}</td><td>${trEsc(l.DESCRIPCION)}</td>
             <td class="n">${trEsc(l.FARDOS)}</td>${lista ? `<td class="n">${trPcsFardo(l.ARTICULO) ? trNum(trPcsFardo(l.ARTICULO)) : ""}</td>` : ""}<td class="n">${trNum(l.CANTIDAD)}</td>${hayRec ? `<td class="n">${trNum(l.CANT_RECIBIDA)}</td>` : ""}
             <td>${trEsc(l.OBSERVACION)}${l.OBS_RECIBE ? `<div class="o">Recibe: ${trEsc(l.OBS_RECIBE)}</div>` : ""}</td></tr>`).join("")}
-        </tbody><tfoot><tr><td colspan="${lista ? 4 : 5}">${lineas.length} artículo(s)${t.TOTAL_CAJAS != null ? ` · Cajas: ${t.TOTAL_CAJAS}` : ""}${t.TOTAL_BOLSAS != null ? ` · Bolsas: ${t.TOTAL_BOLSAS}` : ""}</td>
-            ${lista ? `<td class="n">${trNum(totFardos)}</td><td></td>` : ""}<td class="n">${trNum(total)}</td>${hayRec ? `<td class="n">${trNum(lineas.reduce((s, l) => s + Number(l.CANT_RECIBIDA || 0), 0))}</td>` : ""}<td></td></tr></tfoot></table>
+        </tbody><tfoot><tr><td colspan="4">${lineas.length} artículo(s)${t.TOTAL_CAJAS != null ? ` · Cajas: ${t.TOTAL_CAJAS}` : ""}${t.TOTAL_BOLSAS != null ? ` · Bolsas: ${t.TOTAL_BOLSAS}` : ""}</td>
+            <td class="n">${trNum(totFardos)}</td>${lista ? "<td></td>" : ""}<td class="n">${trNum(total)}</td>${hayRec ? `<td class="n">${trNum(lineas.reduce((s, l) => s + Number(l.CANT_RECIBIDA || 0), 0))}</td>` : ""}<td></td></tr></tfoot></table>
         <div class="firmas">
             <div><div class="linea">Entrega: ${trEsc(t.ENTREGA)}<br>${trFecha(t.FECHA_CREA)}</div></div>
             <div>${firma}<div class="linea">Recibe: ${trEsc(t.RECIBE)}${t.FECHA_RECIBE ? `<br>${trFecha(t.FECHA_RECIBE)}` : ""}</div></div>
@@ -1195,7 +1202,7 @@ async function trImagenComprobante() {
         y += 4; x.fillStyle = "#ccc"; x.fillRect(M, y, W - 2 * M, 1); x.fillStyle = "#000"; y += 6;
     });
     const total = lineas.reduce((s, l) => s + Number(l.CANTIDAD || 0), 0);
-    x.font = "bold 22px Arial"; x.fillText(`${lineas.length} artículo(s)`, M, y);
+    x.font = "bold 22px Arial"; x.fillText(`${lineas.length} artículo(s) · ${trNum(trSumaFardos(lineas, "FARDOS"))} fardos`, M, y);
     x.textAlign = "right"; x.fillText(trNum(total), colPcs + 60, y); x.textAlign = "left"; y += 32;
     const extras = [t.TOTAL_CAJAS != null ? `Cajas: ${t.TOTAL_CAJAS}` : "", t.TOTAL_BOLSAS != null ? `Bolsas: ${t.TOTAL_BOLSAS}` : ""].filter(Boolean).join("   ");
     if (extras) { x.font = "20px Arial"; x.fillText(extras, M, y); y += 28; }
