@@ -1148,3 +1148,8 @@ select, input {
 #traslados .tr-evento { border-left: 4px solid #c9cfdb; padding: 6px 8px; margin: 6px 0; background: #f7f9fc; font-size: 14px; }
 #traslados .tr-evento.tr-hecho { border-left-color: #1f8a4c; background: #f1fbf5; }
 #traslados .tr-evento input { width: 100%; box-sizing: border-box; }
+
+/* iPhone/iPad: Safari hace zoom al tocar un campo con letra menor de 16px; con 16px ya no acerca la pantalla */
+@supports (-webkit-touch-callout: none) {
+    input, select, textarea { font-size: 16px !important; }
+}

@@ -512,6 +512,7 @@ async function trGuardar() {
         // Guardado: limpiar la captura (el mismo clienteId evita duplicar si se reintenta)
         trBorrador = trBorradorVacio();
         trGuardarBorrador();
+        trLimpiarEntrada();
         trPintarCaptura();
         mostrarToast(`Traslado ${doc} guardado`, "exito");
         await trAbrirDetalle(doc);
@@ -526,11 +527,18 @@ async function trGuardar() {
     }
 }
 
+// Limpia lo que quedó escrito en la entrada de artículo (código, piezas, fardos, observación)
+function trLimpiarEntrada() {
+    trProductoSel = null;
+    ["trCodigo", "trCantidad", "trFardos", "trObs"].forEach(id => { document.getElementById(id).value = ""; });
+    ["trProducto", "trExistencia", "trResultados"].forEach(id => { document.getElementById(id).innerHTML = ""; });
+}
 async function trDescartar() {
     if (!trBorrador.lineas.length && !trBorrador.referencia) { trBorrador = trBorradorVacio(); trPintarCaptura(); return; }
     if (!confirm("¿Borrar la captura actual? Se perderán los artículos agregados.")) return;
     trBorrador = trBorradorVacio();
     trGuardarBorrador();
+    trLimpiarEntrada();
     trPintarCaptura();
 }
 
