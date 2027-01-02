@@ -273,6 +273,21 @@ function trPintarLineas() {
         trExEnLineas(cont, lineas, document.getElementById("trOrigen").value);
     }
     document.getElementById("trBtnGuardar").disabled = !lineas.length || trGuardando;
+    trBloquearBodegas(lineas.length > 0);
+}
+// Con artículos ya digitados no se cambian salida ni destino (la existencia y el documento dependen de ellas)
+function trBloquearBodegas(bloquear) {
+    const ori = document.getElementById("trOrigen"), des = document.getElementById("trDestino");
+    ori.disabled = des.disabled = bloquear;
+    let nota = document.getElementById("trBodegasNota");
+    if (!nota) {
+        nota = document.createElement("div");
+        nota.id = "trBodegasNota";
+        nota.className = "tr-gris tr-ancho";
+        des.closest("div").insertAdjacentElement("afterend", nota);
+    }
+    nota.textContent = bloquear ? "🔒 Salida y destino bloqueados porque ya hay artículos. Para cambiarlos, quite los artículos o borre la captura." : "";
+    nota.style.display = bloquear ? "" : "none";
 }
 
 // ---------------------------------------------------------------- artículo
