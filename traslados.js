@@ -641,7 +641,9 @@ async function trAbrirDetalle(doc) {
         cont.innerHTML = `<p class="tr-error">${trEsc(e.message)}</p>`;
     }
 }
-function trPuedeEditar(t) { return t.APLICADO === "N" && !t.FECHA_REVISA && t.ESTADO !== "R"; }
+// Revisar y corregir: solo administradores (1) e inventarios (3). Los vendedores (2) solo elaboran y reciben.
+function trPuedeRevisar() { return ["1", "3"].includes(String(session.userRole)); }
+function trPuedeEditar(t) { return trPuedeRevisar() && t.APLICADO === "N" && !t.FECHA_REVISA && t.ESTADO !== "R"; }
 function trPintarDetalle() {
     if (trEdicion) return trPintarEdicion();
     const { enc: t, lineas } = trDetalleActual;
@@ -671,6 +673,8 @@ function trPintarDetalle() {
                     ${t.NOTAS_REVISA ? `<br>${trEsc(t.NOTAS_REVISA)}` : ""}</div>`
                 : t.APLICADO !== "N"
                 ? `<div class="tr-evento">○ <b>Revisado</b> · ${t.APLICADO === "X" ? "el documento fue borrado en el ERP" : "ya se aplicó en el ERP"}</div>`
+                : !trPuedeRevisar()
+                ? `<div class="tr-evento">○ <b>Revisado</b> · pendiente<div class="tr-gris">La revisión (dar la salida) la hace administración o inventarios.</div></div>`
                 : `<div class="tr-evento">○ <b>Revisado</b> · pendiente
                     <div class="tr-gris">Al revisar se descuenta de ${trEsc(t.ORIGEN_NOMBRE)} y queda en tránsito. Ya no se podrá borrar.</div>
                     <label for="trRevisa">Quién revisa</label>
