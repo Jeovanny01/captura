@@ -16,6 +16,8 @@ let trBorrador = null;      // traslado en captura (se guarda en el celular)
 let trProductoSel = null;   // artículo elegido para agregar
 let trDetalleActual = null; // { enc, lineas } del traslado abierto
 let trGuardando = false;
+let trEdicion = null;       // líneas en corrección del traslado abierto (solo en N, antes de revisar)
+let trEdSel = null;         // artículo elegido para agregar en la corrección
 let trScanner = null;
 let trScanActivo = false;
 
@@ -437,6 +439,7 @@ function trEstadoErp(a) { return TR_ESTADO_ERP[a] || "Borrado en ERP"; }
 // ---------------------------------------------------------------- detalle
 async function trAbrirDetalle(doc) {
     trMostrarVista("trVistaDetalle");
+    trEdicion = null; trEdSel = null;
     const cont = document.getElementById("trDetalle");
     cont.innerHTML = "<p>Cargando…</p>";
     try {
@@ -448,7 +451,9 @@ async function trAbrirDetalle(doc) {
         cont.innerHTML = `<p class="tr-error">${trEsc(e.message)}</p>`;
     }
 }
+function trPuedeEditar(t) { return t.APLICADO === "N" && !t.FECHA_REVISA && t.ESTADO !== "R"; }
 function trPintarDetalle() {
+    if (trEdicion) return trPintarEdicion();
     const { enc: t, lineas } = trDetalleActual;
     const recibido = t.ESTADO === "R";
     const hayRec = lineas.some(l => l.CANT_RECIBIDA !== null && l.CANT_RECIBIDA !== undefined);
@@ -468,6 +473,8 @@ function trPintarDetalle() {
             <div class="tr-evento tr-hecho">✔ <b>Elaborado</b> · ${trFecha(t.FECHA_CREA)}<br>
                 ${trEsc(t.USUARIO_NOMBRE || t.USUARIO)} ${t.USUARIO ? `<span class="tr-gris">(usuario ${trEsc(t.USUARIO)})</span>` : ""}
                 ${t.ENTREGA ? `<br>Entrega: ${trEsc(t.ENTREGA)}` : ""}</div>
+            ${t.FECHA_MODIFICA ? `<div class="tr-evento tr-hecho">✎ <b>Artículos corregidos</b> · ${trFecha(t.FECHA_MODIFICA)}
+                ${t.USUARIO_MODIFICA ? `<span class="tr-gris">(usuario ${trEsc(t.USUARIO_MODIFICA)})</span>` : ""}</div>` : ""}
             ${t.FECHA_REVISA
                 ? `<div class="tr-evento tr-hecho">✔ <b>Revisado</b> · ${trFecha(t.FECHA_REVISA)}<br>
                     ${trEsc(t.REVISO)} ${t.USUARIO_REVISA ? `<span class="tr-gris">(usuario ${trEsc(t.USUARIO_REVISA)})</span>` : ""}
@@ -486,6 +493,7 @@ function trPintarDetalle() {
                     ${trEsc(t.RECIBE)} ${t.USUARIO_RECIBE ? `<span class="tr-gris">(usuario ${trEsc(t.USUARIO_RECIBE)})</span>` : ""}</div>`
                 : `<div class="tr-evento">○ <b>Recibido</b> · pendiente</div>`}
         </div>
+        ${trPuedeEditar(t) ? `<button type="button" id="trBtnEditar" class="tr-btn-sec">✏️ Corregir artículos (cantidad, fardos, quitar o agregar)</button>` : ""}
         <table class="tr-tabla"><thead><tr><th>#</th><th>Artículo</th><th>Fardos</th><th>Pcs</th>${hayRec ? "<th>Recib.</th>" : ""}</tr></thead><tbody>
         ${lineas.map((l, i) => {
             const dif = hayRec && Number(l.CANT_RECIBIDA) !== Number(l.CANTIDAD);
@@ -510,6 +518,125 @@ function trPintarDetalle() {
             <button type="button" data-imp="ticket">🧾 Ticket 80mm</button>
             <button type="button" id="trBtnWhatsapp">📲 WhatsApp</button>
         </div>`;
+}
+
+// ---------------------------------------------------------------- corregir artículos (en N, antes de revisar)
+function trEmpezarEdicion() {
+    trEdicion = trDetalleActual.lineas.map(l => ({
+        articulo: l.ARTICULO, item: l.ITEM || "", descripcion: l.DESCRIPCION || "",
+        cantidad: Number(l.CANTIDAD), fardos: l.FARDOS || "", obs: l.OBSERVACION || ""
+    }));
+    trEdSel = null;
+    trPintarEdicion();
+}
+function trEdTotal() { return trEdicion.reduce((s, l) => s + (Number(l.cantidad) || 0), 0); }
+function trPintarEdicion() {
+    const t = trDetalleActual.enc;
+    document.getElementById("trDetalle").innerHTML = `
+        <h3>Corregir ${trEsc(t.DOCUMENTO_INV)}</h3>
+        <div class="tr-gris">${trEsc(t.ORIGEN_NOMBRE)} → ${trEsc(t.DESTINO_NOMBRE)}. Cambie piezas, fardos u observación, quite o agregue artículos y presione Guardar cambios.</div>
+        <table class="tr-tabla tr-edicion"><thead><tr><th>#</th><th>Artículo</th><th>Fardos</th><th>Pcs</th><th></th></tr></thead><tbody>
+        ${trEdicion.map((l, i) => `<tr>
+            <td>${i + 1}</td>
+            <td><b>${trEsc(l.item || l.articulo)}</b> ${trEsc(l.descripcion)}
+                <input type="text" class="tr-ed-obs" data-i="${i}" maxlength="200" placeholder="Observación" value="${trEsc(l.obs)}"></td>
+            <td><input type="text" class="tr-ed-fardos" data-i="${i}" maxlength="20" value="${trEsc(l.fardos)}"></td>
+            <td><input type="number" class="tr-ed-cant" data-i="${i}" min="0" step="any" inputmode="decimal" value="${trEsc(l.cantidad)}"></td>
+            <td><button type="button" class="tr-quitar" data-quitar="${i}" title="Quitar">✕</button></td></tr>`).join("")}
+        </tbody><tfoot><tr><td></td><td>${trEdicion.length} artículo(s)</td><td></td><td class="tr-num"><b id="trEdTotal">${trNum(trEdTotal())}</b></td><td></td></tr></tfoot></table>
+        <div class="tr-ed-agregar">
+            <label for="trEdCodigo">Agregar artículo</label>
+            <div class="tr-botones">
+                <input type="text" id="trEdCodigo" placeholder="Código, barra o nombre" autocomplete="off">
+                <input type="number" id="trEdCant" placeholder="Pcs" min="0" step="any" inputmode="decimal">
+                <button type="button" id="trEdBtnAgregar">➕ Agregar</button>
+            </div>
+            <div id="trEdProducto" class="tr-gris"></div>
+            <div id="trEdResultados"></div>
+        </div>
+        <div class="tr-botones">
+            <button type="button" id="trEdGuardar" class="tr-btn-principal">💾 Guardar cambios</button>
+            <button type="button" id="trEdCancelar" class="tr-btn-sec">Cancelar</button>
+        </div>`;
+}
+function trEdInput(e) {
+    const el = e.target, i = Number(el.dataset.i);
+    if (!trEdicion || !(i >= 0) || !trEdicion[i]) return;
+    const l = trEdicion[i];
+    if (el.classList.contains("tr-ed-obs")) l.obs = el.value;
+    else if (el.classList.contains("tr-ed-fardos")) l.fardos = el.value;
+    else if (el.classList.contains("tr-ed-cant")) {
+        l.cantidad = el.value === "" ? "" : Number(el.value);
+        const f = trCalcFardos(productos.find(x => x.ARTICULO === l.articulo), l.cantidad);
+        if (f) {
+            l.fardos = f;
+            const inp = document.querySelector(`#trDetalle .tr-ed-fardos[data-i="${i}"]`);
+            if (inp) inp.value = f;
+        }
+        document.getElementById("trEdTotal").textContent = trNum(trEdTotal());
+    }
+}
+function trEdElegir(p) {
+    trEdSel = p;
+    document.getElementById("trEdCodigo").value = p.ARTICULO;
+    document.getElementById("trEdProducto").innerHTML = `<b>${trEsc(p.ITEM || "")}</b> ${trEsc(p.DESCRIPCION || "")}`;
+    document.getElementById("trEdResultados").innerHTML = "";
+    document.getElementById("trEdCant").focus();
+}
+function trEdBuscar() {
+    const txt = document.getElementById("trEdCodigo").value.trim().toUpperCase();
+    if (!txt) { mostrarToast("Escriba el código o el nombre", "advertencia"); return false; }
+    let lista = trBuscarCodigo(txt);
+    if (!lista.length && txt.length >= 2) {
+        const palabras = txt.split(/\s+/);
+        lista = productos.filter(p => palabras.every(w => `${p.ARTICULO} ${p.ITEM} ${p.DESCRIPCION}`.toUpperCase().includes(w))).slice(0, 40);
+    }
+    if (lista.length === 1) { trEdElegir(lista[0]); return true; }
+    if (!lista.length) { mostrarToast("No existe en artículos: " + txt, "advertencia"); return false; }
+    window._trEdResultados = lista;
+    document.getElementById("trEdResultados").innerHTML = lista.map((p, i) =>
+        `<div class="tr-resultado" data-edres="${i}"><b>${trEsc(p.ITEM || "")}</b> ${trEsc(p.DESCRIPCION || "")} <span class="tr-gris">${trEsc(p.ARTICULO)}</span></div>`).join("");
+    return false;
+}
+function trEdAgregar() {
+    const cod = document.getElementById("trEdCodigo").value.trim();
+    if (!trEdSel || trEdSel.ARTICULO !== cod) { trEdSel = null; if (!trEdBuscar()) return; }
+    const cantidad = Number(document.getElementById("trEdCant").value);
+    if (!(cantidad > 0)) { mostrarToast("Escriba la cantidad (piezas)", "advertencia"); document.getElementById("trEdCant").focus(); return; }
+    const p = trEdSel;
+    const repetida = trEdicion.findIndex(l => l.articulo === p.ARTICULO);
+    if (repetida >= 0 && !confirm(`${p.ITEM || p.ARTICULO} ya está en la línea ${repetida + 1}. ¿Agregarlo otra vez?`)) return;
+    trEdicion.push({ articulo: p.ARTICULO, item: p.ITEM || "", descripcion: p.DESCRIPCION || "", cantidad, fardos: trCalcFardos(p, cantidad), obs: "" });
+    trEdSel = null;
+    trPintarEdicion();
+    mostrarToast("Agregado", "exito");
+    document.getElementById("trEdCodigo").focus();
+}
+function trEdQuitar(i) {
+    const l = trEdicion[i];
+    if (!l || !confirm(`¿Quitar ${l.item || l.articulo} ${l.descripcion}?`)) return;
+    trEdicion.splice(i, 1);
+    trPintarEdicion();
+}
+async function trEdGuardar() {
+    if (trGuardando) return;
+    if (!trEdicion.length) { alert("El traslado no puede quedar sin artículos."); return; }
+    const mal = trEdicion.findIndex(l => !(Number(l.cantidad) > 0));
+    if (mal >= 0) { mostrarToast(`Línea ${mal + 1}: escriba la cantidad (piezas)`, "advertencia"); return; }
+    const doc = trDetalleActual.enc.DOCUMENTO_INV;
+    if (!confirm(`Guardar los cambios de ${doc}\n\n${trEdicion.length} artículo(s), ${trNum(trEdTotal())} pcs.`)) return;
+    trGuardando = true;
+    try {
+        await trApi("EDITAR", { documento: doc, datos: JSON.stringify({ lineas: trEdicion.map(l => ({
+            articulo: l.articulo, cantidad: Number(l.cantidad), fardos: String(l.fardos || "").trim(), obs: String(l.obs || "").trim() })) }) });
+        mostrarToast("Cambios guardados", "exito");
+    } catch (e) {
+        alert("No se pudieron guardar los cambios.\n\nDetalle: " + e.message);
+        return;
+    } finally {
+        trGuardando = false;
+    }
+    await trAbrirDetalle(doc);
 }
 
 // ---------------------------------------------------------------- revisar
@@ -925,7 +1052,21 @@ document.addEventListener("DOMContentLoaded", () => {
         const card = e.target.closest(".tr-card");
         if (card) trAbrirDetalle(card.dataset.doc);
     });
+    document.getElementById("trDetalle").addEventListener("input", trEdInput);
+    document.getElementById("trDetalle").addEventListener("keydown", e => {
+        if (e.key !== "Enter") return;
+        if (e.target.id === "trEdCodigo") { e.preventDefault(); trEdSel = null; trEdBuscar(); }
+        else if (e.target.id === "trEdCant") { e.preventDefault(); trEdAgregar(); }
+    });
     document.getElementById("trDetalle").addEventListener("click", e => {
+        if (e.target.closest("#trBtnEditar")) return trEmpezarEdicion();
+        if (e.target.closest("#trEdGuardar")) return trEdGuardar();
+        if (e.target.closest("#trEdCancelar")) { trEdicion = null; return trPintarDetalle(); }
+        if (e.target.closest("#trEdBtnAgregar")) return trEdAgregar();
+        const quitar = e.target.closest("[data-quitar]");
+        if (quitar) return trEdQuitar(Number(quitar.dataset.quitar));
+        const res = e.target.closest("[data-edres]");
+        if (res) return trEdElegir(window._trEdResultados[Number(res.dataset.edres)]);
         if (e.target.closest("#trBtnRecibir")) return trAbrirRecibir();
         if (e.target.closest("#trBtnRevisar")) return trMarcarRevisado();
         if (e.target.closest("#trBtnWhatsapp")) return trCompartirWhatsapp();
